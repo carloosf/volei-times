@@ -1,0 +1,116 @@
+# 🏐 Pelada Vôlei
+
+Aplicativo mobile-first para organizar pelada de vôlei: cadastro de jogadores, sorteio de times,
+tabela de jogos, placar e histórico. Funciona **100% offline** (dados no `localStorage`, sem
+backend e sem login) e é empacotado como APK Android com Capacitor.
+
+## Funcionalidades
+
+- **Jogadores:** nome, iniciante, "convidado de…", presença do dia, colar e copiar lista.
+- **Sorteio:** por jogadores por time (6x6, 4x4, 3x3) ou quantidade de times, com coringas
+  opcionais para completar times.
+- **Jogos:** todos contra todos, ranking por vitórias e saldo de pontos.
+- **Placar:** meta configurável, toque longo desfaz ponto, vibração e tela sempre ligada.
+- **Histórico:** salva as últimas 50 peladas, com resumo para WhatsApp.
+- **Visual:** estilo iOS, com tema claro e escuro.
+
+### Regras do sorteio
+
+1. Só entram os jogadores marcados como presentes.
+2. Convidado e anfitrião **sempre** ficam no mesmo time (prioridade máxima).
+3. Iniciantes são separados em times diferentes; se houver mais iniciantes que times, ou
+   anfitrião e convidado iniciantes, o app avisa.
+
+## Rodar em outra máquina
+
+### Para mexer no app (web)
+
+Precisa de [Git](https://git-scm.com) e [Node.js](https://nodejs.org) 20 ou superior.
+
+```bash
+git clone https://github.com/carloosf/volei-times.git
+cd volei-times
+npm ci
+npm run dev
+```
+
+O endereço local aparece no terminal (normalmente `http://localhost:5173`).
+
+### Para gerar o APK
+
+Além do Node, precisa de:
+
+- **JDK 17**
+- **Android SDK** com `platforms;android-34`, `build-tools;34.0.0` e `platform-tools`
+  (o jeito mais fácil é instalar o [Android Studio](https://developer.android.com/studio))
+- Variável `ANDROID_HOME` apontando para o SDK, ou o arquivo `android/local.properties` com
+  `sdk.dir=CAMINHO_DO_SDK` (o Android Studio cria sozinho)
+
+Depois de clonar e rodar `npm ci`:
+
+```bash
+npm run cap:sync
+cd android
+./gradlew assembleDebug        # no Windows: .\gradlew.bat assembleDebug
+```
+
+O APK sai em `android/app/build/outputs/apk/debug/app-debug.apk`. Se preferir o Android Studio:
+`npm run cap:open` e **Build > Build APK(s)**.
+
+> **Atenção ao atualizar o app no celular:** o APK de debug é assinado com uma chave própria de
+> cada computador. Um APK gerado em outra máquina não instala por cima do anterior, e
+> **desinstalar apaga os dados do app** (jogadores e histórico). Para manter a mesma assinatura,
+> copie o arquivo `~/.android/debug.keystore` da máquina antiga para a nova (não o envie ao
+> GitHub).
+
+## Comandos
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | servidor de desenvolvimento |
+| `npm test` | testes (Vitest) |
+| `npm run lint` | checagem do Biome |
+| `npm run format` | corrige a formatação |
+| `npm run build` | checa os tipos e gera `dist/` |
+| `npm run cap:sync` | build + cópia para o projeto Android |
+| `npm run cap:open` | abre no Android Studio |
+
+## Estrutura
+
+```
+src/
+  lib/          regras puras e testadas
+    drawTeams.ts   sorteio e coringas
+    schedule.ts    tabela de jogos, ranking e placar
+    history.ts     histórico da pelada
+    utils.ts       persistência, textos para WhatsApp
+    device.ts      vibração, tela ligada, toque longo
+  components/   telas e componentes (ui.tsx = base do visual)
+  index.css     cores dos temas claro e escuro
+assets/         ícone e splash de origem
+scripts/        make-assets.mjs gera os PNGs de assets/
+android/        projeto nativo do Capacitor
+```
+
+Para refazer ícone e splash:
+
+```bash
+node scripts/make-assets.mjs
+npx capacitor-assets generate --android
+```
+
+## Problemas comuns
+
+**Gradle falha com `PKIX path building failed`:** algum antivírus ou proxy está inspecionando o
+HTTPS. Crie uma cópia do `cacerts` do JDK com o certificado raiz dele (`keytool -importcert`) e
+aponte para ela no `gradle.properties` do **seu usuário** (`~/.gradle/gradle.properties`), sem
+alterar o do projeto:
+
+```properties
+systemProp.javax.net.ssl.trustStore=CAMINHO/truststore.jks
+systemProp.javax.net.ssl.trustStorePassword=changeit
+```
+
+**`invalid source release: 21`:** algum plugin do Capacitor foi atualizado para uma versão do
+Capacitor 7 ou mais novo. Este projeto usa o Capacitor 6 (ex.:
+`@capacitor-community/keep-awake@5`).
