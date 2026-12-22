@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { HistoryTab } from "./components/HistoryTab";
 import { PlayersTab } from "./components/PlayersTab";
-import { TeamsTab } from "./components/TeamsTab";
+import { TeamsTab, type TeamsView } from "./components/TeamsTab";
 import { Icons } from "./components/ui";
 import type { Player } from "./lib/drawTeams";
 import { type HistoryEntry, addEntry, makeEntry } from "./lib/history";
@@ -23,6 +23,7 @@ const TABS: { key: Tab; label: string; icon: ReactNode }[] = [
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("players");
+  const [teamsView, setTeamsView] = useState<TeamsView>("draw");
   const [theme, setTheme] = useStored<Theme>("vt.theme", () => "dark");
   const [players, setPlayers] = useStored<Player[]>("vt.players", samplePlayers);
   const [history, setHistory] = useStored<HistoryEntry[]>("vt.history", () => []);
@@ -43,6 +44,7 @@ export default function App() {
       addEntry(prev, makeEntry(uid(), d.teams, d.matches ?? [], new Date(), d.meta)),
     );
     setDraw(null);
+    setTeamsView("draw");
     setTab("history");
   };
 
@@ -72,6 +74,8 @@ export default function App() {
           <PlayersTab players={players} setPlayers={setPlayers} />
         ) : tab === "teams" ? (
           <TeamsTab
+            view={teamsView}
+            setView={setTeamsView}
             players={players}
             config={config}
             setConfig={setConfig}
