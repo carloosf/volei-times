@@ -4,6 +4,7 @@ import { type Match, cyclesGenerated, roundRobin, standings } from "../lib/sched
 import { type SavedDraw, useStored } from "../lib/utils";
 import { LiveScore } from "./LiveScore";
 import { RankingTable } from "./RankingTable";
+import { useFeedback } from "./feedback";
 import { SectionTitle, SwitchRow } from "./ui";
 
 interface Props {
@@ -14,6 +15,7 @@ interface Props {
 const TARGETS = [10, 12, 15];
 
 export function MatchesPanel({ draw, setDraw }: Props) {
+  const { toast } = useFeedback();
   const [scoreMode, setScoreMode] = useStored<boolean>("vt.scoreMode", () => false);
   const [target, setTarget] = useStored<number>("vt.target", () => 15);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -63,11 +65,12 @@ export function MatchesPanel({ draw, setDraw }: Props) {
     setDraw({ ...draw, matches: [...matches, ...roundRobin(n, cyclesGenerated(n, matches))] });
 
   const resetResults = () => {
-    if (!window.confirm("Zerar todos os resultados e placares?")) return;
+    const snapshot = draw;
     setDraw({
       ...draw,
       matches: matches.map((m) => ({ ...m, winner: null, scoreA: undefined, scoreB: undefined })),
     });
+    toast("Resultados zerados", () => setDraw(snapshot));
   };
 
   const rounds = [...new Set(matches.map((m) => m.round))];

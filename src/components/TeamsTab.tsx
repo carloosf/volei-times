@@ -11,6 +11,7 @@ import {
 import { hasResults, roundRobin } from "../lib/schedule";
 import { type SavedDraw, copyText, formatForWhatsApp, useStored } from "../lib/utils";
 import { MatchesPanel } from "./MatchesPanel";
+import { useFeedback } from "./feedback";
 import { SectionTitle, Segmented, SwitchRow } from "./ui";
 
 interface Props {
@@ -37,6 +38,7 @@ const bigBtn =
   "h-14 w-full rounded-2xl bg-accent text-lg font-semibold text-white disabled:opacity-40";
 
 export function TeamsTab({ players, config, setConfig, draw, setDraw, onFinish }: Props) {
+  const { confirm } = useFeedback();
   const [copied, setCopied] = useState(false);
   const [jokers, setJokers] = useStored<boolean>("vt.jokers", () => true);
   const present = players.filter((p) => p.present);
@@ -45,13 +47,16 @@ export function TeamsTab({ players, config, setConfig, draw, setDraw, onFinish }
       ? Math.max(1, config.value)
       : teamCountFromSize(present.length, config.value);
 
-  const run = () => {
+  const run = async () => {
     if (
       draw?.matches &&
       hasResults(draw.matches) &&
-      !window.confirm(
-        "Sortear de novo apaga a tabela de jogos, os resultados e o ranking atuais. Continuar?",
-      )
+      !(await confirm({
+        title: "Sortear de novo?",
+        message: "Isso apaga a tabela de jogos, os resultados e o ranking atuais.",
+        confirmLabel: "Sortear",
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -62,12 +67,16 @@ export function TeamsTab({ players, config, setConfig, draw, setDraw, onFinish }
     setCopied(false);
   };
 
-  const finishPelada = () => {
+  const finishPelada = async () => {
     if (!draw) return;
-    const msg = hasResults(draw.matches ?? [])
-      ? "Encerrar a pelada, salvar no histórico e limpar o sorteio atual?"
-      : "Ainda não há resultados lançados. Salvar mesmo assim e limpar o sorteio atual?";
-    if (window.confirm(msg)) onFinish(draw);
+    const ok = await confirm({
+      title: "Encerrar a pelada?",
+      message: hasResults(draw.matches ?? [])
+        ? "Ela será salva no histórico e o sorteio atual será limpo."
+        : "Ainda não há resultados lançados. Salvar mesmo assim e limpar o sorteio atual?",
+      confirmLabel: "Encerrar",
+    });
+    if (ok) onFinish(draw);
   };
 
   const copy = async () => {

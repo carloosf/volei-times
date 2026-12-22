@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type HistoryEntry, formatDateTime, formatHistorySummary } from "../lib/history";
 import { copyText } from "../lib/utils";
 import { RankingTable } from "./RankingTable";
+import { useFeedback } from "./feedback";
 
 interface Props {
   history: HistoryEntry[];
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function HistoryTab({ history, setHistory }: Props) {
+  const { toast } = useFeedback();
   const [openId, setOpenId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -20,9 +22,10 @@ export function HistoryTab({ history, setHistory }: Props) {
   };
 
   const remove = (e: HistoryEntry) => {
-    if (!window.confirm(`Excluir a pelada de ${formatDateTime(e.savedAt)}?`)) return;
+    const snapshot = history;
     setHistory((prev) => prev.filter((x) => x.id !== e.id));
     if (openId === e.id) setOpenId(null);
+    toast(`Pelada de ${formatDateTime(e.savedAt)} excluída`, () => setHistory(() => snapshot));
   };
 
   if (history.length === 0) {

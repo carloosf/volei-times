@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import type { Player } from "../lib/drawTeams";
 import { copyText, formatPlayerList, parseNames, samplePlayers, uid } from "../lib/utils";
+import { useFeedback } from "./feedback";
 import { Icons, SectionTitle, SwitchRow } from "./ui";
 
 interface Props {
@@ -13,6 +14,7 @@ const field =
 const chip = "h-9 rounded-full bg-accent/10 px-3.5 text-sm font-medium text-accent";
 
 export function PlayersTab({ players, setPlayers }: Props) {
+  const { toast } = useFeedback();
   const [name, setName] = useState("");
   const [beginner, setBeginner] = useState(false);
   const [host, setHost] = useState("");
@@ -63,17 +65,20 @@ export function PlayersTab({ players, setPlayers }: Props) {
   };
 
   const remove = (p: Player) => {
-    const guests = guestsOf(p.id);
-    const msg = guests.length
-      ? `Remover ${p.name}? Os convidados (${guests.map((g) => g.name).join(", ")}) serão desvinculados.`
-      : `Remover ${p.name}?`;
-    if (!window.confirm(msg)) return;
+    const snapshot = players;
     setPlayers((prev) =>
       prev
         .filter((x) => x.id !== p.id)
         .map((x) => (x.invitedBy === p.id ? { ...x, invitedBy: null } : x)),
     );
     if (editingId === p.id) reset();
+    const guests = guestsOf(p.id);
+    toast(
+      guests.length
+        ? `${p.name} removido · ${guests.length} convidado(s) desvinculado(s)`
+        : `${p.name} removido`,
+      () => setPlayers(() => snapshot),
+    );
   };
 
   const togglePresent = (id: string) =>
@@ -104,9 +109,10 @@ export function PlayersTab({ players, setPlayers }: Props) {
   };
 
   const loadSample = () => {
-    if (players.length && !window.confirm("Substituir a lista atual pelo exemplo?")) return;
+    const snapshot = players;
     setPlayers(() => samplePlayers());
     reset();
+    if (snapshot.length) toast("Lista substituída pelo exemplo", () => setPlayers(() => snapshot));
   };
 
   const copyList = async () => {
