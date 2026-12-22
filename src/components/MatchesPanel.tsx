@@ -1,0 +1,225 @@
+import { useEffect, useState } from "react";
+import { setKeepAwake } from "../lib/device";
+import { type Match, cyclesGenerated, roundRobin, standings } from "../lib/schedule";
+import { type SavedDraw, useStored } from "../lib/utils";
+import { LiveScore } from "./LiveScore";
+import { RankingTable } from "./RankingTable";
+import { SectionTitle, SwitchRow } from "./ui";
+
+interface Props {
+  draw: SavedDraw;
+  setDraw: (d: SavedDraw) => void;
+}
+
+const TARGETS = [10, 12, 15];
+
+export function MatchesPanel({ draw, setDraw }: Props) {
+  const [scoreMode, setScoreMode] = useStored<boolean>("vt.scoreMode", () => false);
+  const [target, setTarget] = useStored<number>("vt.target", () => 15);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  const n = draw.teams.length;
+  const matches = draw.matches ?? [];
+  const hasPending = matches.some((m) => m.winner === null);
+
+  // tela acesa enquanto o modo placar está ligado e há jogo em andamento;
+  // libera ao desligar o modo ou ao sair da aba (o painel é desmontado)
+  const keepAwake = scoreMode && n >= 2 && hasPending;
+  useEffect(() => {
+    if (!keepAwake) return;
+    setKeepAwake(true);
+    return () => {
+      setKeepAwake(false);
+    };
+  }, [keepAwake]);
+
+  if (n < 2) return null;
+
+  const allDone = matches.length > 0 && !hasPending;
+  const nextId = matches.find((m) => m.winner === null)?.id;
+  const liveId = matches.some((m) => m.id === activeId && m.winner === null) ? activeId : nextId;
+  const rank = standings(n, matches);
+
+  const update = (id: string, patch: Partial<Match>) =>
+    setDraw({ ...draw, matches: matches.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
+
+  const pick = (m: Match, team: number) =>
+    update(m.id, { winner: m.winner === team ? null : team });
+
+  const addPoint = (m: Match, side: "A" | "B", d: number) => {
+    const key = side === "A" ? "scoreA" : "scoreB";
+    update(m.id, { [key]: Math.max(0, (m[key] ?? 0) + d) });
+  };
+
+  const finish = (m: Match) => {
+    const a = m.scoreA ?? 0;
+    const b = m.scoreB ?? 0;
+    if (a === b) return;
+    update(m.id, { scoreA: a, scoreB: b, winner: a > b ? m.a : m.b });
+    setActiveId(null);
+  };
+
+  const addCycle = () =>
+    setDraw({ ...draw, matches: [...matches, ...roundRobin(n, cyclesGenerated(n, matches))] });
+
+  const resetResults = () => {
+    if (!window.confirm("Zerar todos os resultados e placares?")) return;
+    setDraw({
+      ...draw,
+      matches: matches.map((m) => ({ ...m, winner: null, scoreA: undefined, scoreB: undefined })),
+    });
+  };
+
+  const rounds = [...new Set(matches.map((m) => m.round))];
+  const customTarget = TARGETS.includes(target) ? "" : String(target);
+
+  const renderMatch = (m: Match) => {
+    if (scoreMode && m.winner === null && m.id === liveId) {
+      return (
+        <LiveScore
+          key={m.id}
+          match={m}
+          target={target}
+          onScore={(side, d) => addPoint(m, side, d)}
+          onFinish={() => finish(m)}
+        />
+      );
+    }
+
+    const done = m.winner !== null;
+    const hasScore = m.scoreA !== undefined && m.scoreB !== undefined;
+    return (
+      <div
+        key={m.id}
+        className={`rounded-2xl p-2 ${
+          m.id === nextId ? "bg-accent/10 ring-1 ring-accent" : "bg-item"
+        }`}
+      >
+        {m.id === nextId && !scoreMode && (
+          <p className="mb-1 text-xs font-semibold text-accent">▶ Próximo jogo</p>
+        )}
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          {[m.a, m.b].map((t, idx) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => !scoreMode && pick(m, t)}
+              className={`h-14 rounded-xl text-base font-semibold ${
+                m.winner === t
+                  ? "bg-ok text-white"
+                  : done
+                    ? "bg-btn text-faint"
+                    : "bg-btn text-main"
+              } ${idx === 1 ? "order-3" : "order-1"}`}
+            >
+              {m.winner === t && "🏆 "}Time {t + 1}
+              {hasScore && (
+                <span className="ml-1 tabular-nums">· {idx === 0 ? m.scoreA : m.scoreB}</span>
+              )}
+            </button>
+          ))}
+          <span className="order-2 text-sm text-muted">x</span>
+        </div>
+        {scoreMode && (
+          <button
+            type="button"
+            onClick={() => (done ? update(m.id, { winner: null }) : setActiveId(m.id))}
+            className={`mt-2 h-10 w-full rounded-lg text-sm ${
+              done ? "bg-btn" : "bg-accent font-semibold text-white"
+            }`}
+          >
+            {done ? "↩ Reabrir jogo" : "🔢 Abrir placar"}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <section>
+        <SectionTitle>Ranking</SectionTitle>
+        <div className="rounded-2xl bg-panel p-3">
+          <RankingTable rank={rank} />
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <SectionTitle>Jogos</SectionTitle>
+        <div className="rounded-2xl bg-panel p-1.5">
+          <SwitchRow label="🔢 Modo placar" checked={scoreMode} onChange={setScoreMode} />
+        </div>
+
+        {scoreMode && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            <span>Meta:</span>
+            {TARGETS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTarget(t)}
+                className={`h-9 rounded-full px-3.5 font-medium ${
+                  target === t ? "bg-accent text-white" : "bg-accent/10 text-accent"
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={999}
+              placeholder="Outra"
+              aria-label="Meta personalizada"
+              value={customTarget}
+              onChange={(e) => {
+                const v = Math.floor(Number(e.target.value));
+                if (v >= 1 && v <= 999) setTarget(v);
+              }}
+              className={`h-9 w-20 rounded-full border bg-panel px-3 text-main placeholder:text-faint ${
+                customTarget ? "border-accent" : "border-line"
+              }`}
+            />
+          </div>
+        )}
+
+        {rounds.map((round) => (
+          <div key={round} className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Rodada {round}
+            </h3>
+            {matches.filter((m) => m.round === round).map(renderMatch)}
+          </div>
+        ))}
+
+        {!scoreMode && (
+          <p className="text-center text-xs text-faint">
+            Toque no time vencedor (toque de novo para desfazer).
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={addCycle}
+          disabled={!allDone}
+          className="h-14 w-full rounded-2xl bg-accent text-base font-semibold text-white disabled:opacity-40"
+        >
+          Novo turno (todos contra todos)
+        </button>
+        {!allDone && (
+          <p className="text-center text-xs text-faint">
+            Termine todos os jogos para liberar um novo turno e manter a mesma quantidade de
+            partidas.
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={resetResults}
+          className="h-11 w-full rounded-xl bg-btn text-sm font-medium text-danger"
+        >
+          Zerar resultados
+        </button>
+      </section>
+    </div>
+  );
+}

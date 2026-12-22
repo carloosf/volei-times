@@ -1,0 +1,8 @@
+{
+  "appId": "com.pelada.voleitimes",
+  "appName": "Pelada Vôlei",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#0b1020"
+  }
+}

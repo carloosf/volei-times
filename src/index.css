@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Paleta inspirada nas cores de sistema do iOS */
+:root {
+  --app: #f2f2f7;
+  --nav: rgba(249, 249, 249, 0.88);
+  --panel: #ffffff;
+  --item: #ffffff;
+  --btn: #e9e9ee;
+  --field: #f2f2f7;
+  --line: rgba(60, 60, 67, 0.18);
+  --main: #000000;
+  --muted: #6c6c70;
+  --faint: #8e8e93;
+  --accent: 0 122 255;
+  --ok: 52 199 89;
+  --danger: 255 59 48;
+  --warn: 255 149 0;
+  color-scheme: light;
+}
+
+.dark {
+  --app: #000000;
+  --nav: rgba(28, 28, 30, 0.88);
+  --panel: #1c1c1e;
+  --item: #1c1c1e;
+  --btn: #2c2c2e;
+  --field: #2c2c2e;
+  --line: rgba(84, 84, 88, 0.55);
+  --main: #ffffff;
+  --muted: #a1a1a6;
+  --faint: #636366;
+  --accent: 10 132 255;
+  --ok: 48 209 88;
+  --danger: 255 69 58;
+  --warn: 255 159 10;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--app);
+  color: var(--main);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica,
+    Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+button {
+  transition: opacity 0.12s, transform 0.12s, background-color 0.15s;
+}
+button:active:not(:disabled) {
+  opacity: 0.7;
+}
