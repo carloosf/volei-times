@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { HistoryEntry } from "../lib/history";
 import { type StatSort, playerStats } from "../lib/stats";
+import { useWide } from "../lib/useMedia";
 import { SectionTitle } from "./ui";
 
 const SORTS: { key: StatSort; label: string }[] = [
@@ -11,6 +12,7 @@ const SORTS: { key: StatSort; label: string }[] = [
 
 /** Ranking de jogadores calculado sobre as peladas salvas. */
 export function PlayerStats({ history }: { history: readonly HistoryEntry[] }) {
+  const wide = useWide();
   const [sort, setSort] = useState<StatSort>("wins");
   const rows = playerStats(history, sort);
 
@@ -19,6 +21,63 @@ export function PlayerStats({ history }: { history: readonly HistoryEntry[] }) {
       <p className="py-10 text-center text-faint">
         As estatísticas aparecem depois que você salvar a primeira pelada.
       </p>
+    );
+  }
+
+  if (wide) {
+    const head = (key: StatSort | null, label: string, right = true) => (
+      <th className={`px-3 py-2 font-semibold ${right ? "text-right" : ""}`}>
+        {key ? (
+          <button
+            type="button"
+            aria-pressed={sort === key}
+            onClick={() => setSort(key)}
+            className={`uppercase tracking-wide ${sort === key ? "text-accent" : ""}`}
+          >
+            {label}
+            {sort === key && " ▼"}
+          </button>
+        ) : (
+          label
+        )}
+      </th>
+    );
+    return (
+      <section>
+        <SectionTitle>
+          Jogadores · {history.length} pelada{history.length === 1 ? "" : "s"}
+        </SectionTitle>
+        <div className="overflow-hidden rounded-2xl bg-item">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-item text-xs uppercase tracking-wide text-muted">
+              <tr className="border-b border-line">
+                <th className="w-12 px-3 py-2 font-semibold">#</th>
+                {head(null, "Jogador", false)}
+                {head("peladas", "Presenças")}
+                {head(null, "% presença")}
+                {head(null, "Jogos")}
+                {head("wins", "Vitórias")}
+                {head(null, "Derrotas")}
+                {head("winPct", "Aproveit.")}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line tabular-nums">
+              {rows.map((r, i) => (
+                <tr key={r.id} className="row-hover">
+                  <td className="px-3 py-2 text-muted">{i === 0 && r.games > 0 ? "🥇" : i + 1}</td>
+                  <td className="px-3 py-2 text-base font-medium">{r.name}</td>
+                  <td className="px-3 py-2 text-right">{r.peladas}</td>
+                  <td className="px-3 py-2 text-right text-muted">{r.attendancePct}%</td>
+                  <td className="px-3 py-2 text-right">{r.games}</td>
+                  <td className="px-3 py-2 text-right font-bold text-ok">{r.wins}</td>
+                  <td className="px-3 py-2 text-right text-muted">{r.losses}</td>
+                  <td className="px-3 py-2 text-right">{r.games ? `${r.winPct}%` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     );
   }
 
