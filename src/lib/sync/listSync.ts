@@ -1,4 +1,5 @@
 import type { Player } from "../drawTeams";
+import type { HistoryEntry } from "../history";
 import type { PairRule } from "../rules";
 import { sameValue } from "./stable";
 
@@ -27,6 +28,8 @@ export interface ListSpec<T> {
   changes(prev: T, next: T): Doc | null;
   /** lê um documento; null se estiver apagado ou inválido */
   fromDoc(id: string, data: Doc): T | null;
+  /** ordem de exibição, se não for a da posição (`ord`) */
+  compare?(a: T, b: T): number;
 }
 
 /** Calcula as operações de gravação para ir da lista `prev` à `next`. */
@@ -105,7 +108,13 @@ export function assembleList<T>(spec: ListSpec<T>, docs: readonly RemoteDoc[]): 
     const ord = typeof d.data.ord === "number" ? d.data.ord : Number.MAX_SAFE_INTEGER;
     rows.push({ item, ord, id: d.id });
   }
-  rows.sort((a, b) => a.ord - b.ord || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const { compare } = spec;
+  rows.sort(
+    (a, b) =>
+      (compare ? compare(a.item, b.item) : 0) ||
+      a.ord - b.ord ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
   return rows.map((r) => r.item);
 }
 
@@ -164,4 +173,30 @@ export const ruleSpec: ListSpec<PairRule> = {
     if (d.type !== "together" && d.type !== "apart") return null;
     return { id, a: d.a, b: d.b, type: d.type };
   },
+};
+
+// --- Histórico ---------------------------------------------------------------------------------
+
+/** Uma pelada por documento, com o conteúdo em JSON (o Firestore não aceita listas de listas). */
+export const historySpec: ListSpec<HistoryEntry> = {
+  coll: "history",
+  id: (h) => h.id,
+  toDoc: (h) => ({ json: JSON.stringify(h), savedAt: h.savedAt, deleted: false }),
+  changes(prev, next) {
+    return sameValue(prev, next) ? null : { json: JSON.stringify(next), savedAt: next.savedAt };
+  },
+  fromDoc(id, d) {
+    if (d.deleted === true || !isStr(d.json)) return null;
+    try {
+      const h = JSON.parse(d.json) as Partial<HistoryEntry>;
+      if (!h || !isStr(h.savedAt) || !Array.isArray(h.teams) || !Array.isArray(h.matches)) {
+        return null;
+      }
+      return { ...(h as HistoryEntry), id };
+    } catch {
+      return null;
+    }
+  },
+  /** mais recente primeiro */
+  compare: (a, b) => (a.savedAt < b.savedAt ? 1 : a.savedAt > b.savedAt ? -1 : 0),
 };

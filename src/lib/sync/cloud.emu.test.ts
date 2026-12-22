@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Player } from "../drawTeams";
+import type { HistoryEntry } from "../history";
 import type { PairRule } from "../rules";
 import { roundRobin } from "../schedule";
 import type { SavedDraw } from "../utils";
@@ -343,5 +344,80 @@ describe("jogadores, regras e configurações entre dois aparelhos", () => {
     expect(again.addedPlayers).toEqual([]);
     expect(again.addedRules).toEqual([]);
     C.sync.stop();
+  });
+});
+
+describe("histórico entre dois aparelhos", () => {
+  const H = (id: string, savedAt: string, ids: string[] = []): HistoryEntry => ({
+    id,
+    savedAt,
+    teams: [ids.map((i) => ({ id: i, name: i, isBeginner: false })), []],
+    matches: [],
+    ranking: [],
+  });
+
+  it("encerrar a pelada em um aparelho aparece no outro; editar, apagar tudo e desfazer também", async () => {
+    const code = generateGroupCode();
+    const A = device(code, "a");
+    const B = device(code, "b");
+    await createGroup(A.db, code);
+    A.sync.start();
+    B.sync.start();
+    await waitFor(() => A.local.status() === "online" && B.local.status() === "online", "online");
+
+    A.local.write(K.history, [H("h1", "2026-03-01T10:00:00.000Z", ["p1"])]);
+    await waitFor(() => B.local.read(K.history).length === 1, "B recebe a pelada");
+
+    B.local.update(K.history, (l) => [H("h2", "2026-03-08T10:00:00.000Z", ["p2"]), ...l]);
+    await waitFor(() => A.local.read(K.history).length === 2, "A recebe a segunda");
+    expect(A.local.read(K.history).map((h) => h.id)).toEqual(["h2", "h1"]);
+
+    // corrigir o resultado de um jogo na pelada mais antiga
+    A.local.update(K.history, (l) =>
+      l.map((h) =>
+        h.id === "h1" ? { ...h, matches: [{ id: "0-0-0", round: 1, a: 0, b: 1, winner: 1 }] } : h,
+      ),
+    );
+    await waitFor(
+      () => B.local.read(K.history).find((h) => h.id === "h1")?.matches[0]?.winner === 1,
+      "edição",
+    );
+
+    // apagar tudo e desfazer
+    const before = A.local.read(K.history);
+    A.local.write(K.history, []);
+    await waitFor(() => B.local.read(K.history).length === 0, "apagado");
+    A.local.write(K.history, before);
+    await waitFor(() => B.local.read(K.history).length === 2, "desfeito");
+    A.sync.stop();
+    B.sync.stop();
+  });
+
+  it("primeira sincronização leva o histórico do aparelho, ligado aos jogadores do grupo", async () => {
+    const code = generateGroupCode();
+    const A = device(code, "a");
+    await createGroup(A.db, code);
+    A.local.write(K.players, [P("r1", "Ana")]);
+    A.local.write(K.history, [H("h1", "2026-03-01T10:00:00.000Z", ["r1"])]);
+    A.sync.start();
+    await docOnServer(A.db, `grupos/${code}/history/h1`);
+    A.sync.stop();
+
+    const C = device(code, "c");
+    const { data, playerOrds } = await fetchGroupData(C.db, code);
+    const mine = {
+      players: [P("l1", "ANA")],
+      rules: [],
+      history: [
+        H("h1", "2026-03-01T10:00:00.000Z", ["l1"]),
+        H("h0", "2026-02-01T10:00:00.000Z", ["l1"]),
+      ],
+    };
+    const plan = planMigration(mine, data);
+    expect(plan.addedHistory.map((h) => h.id)).toEqual(["h0"]);
+    await uploadPlan(C.db, code, plan, playerOrds);
+    const after = await fetchGroupData(C.db, code);
+    expect(after.data.history.map((h) => h.id)).toEqual(["h1", "h0"]);
+    expect(after.data.history[1].teams[0][0].id).toBe("r1");
   });
 });

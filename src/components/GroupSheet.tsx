@@ -78,13 +78,13 @@ function MergeCard({
         <div className="rounded-xl bg-field p-3">
           <p className="font-semibold">Este aparelho</p>
           <p className="text-muted">
-            {local.players} jogadores · {local.rules} regras
+            {local.players} jogadores · {local.rules} regras · {local.history} peladas
           </p>
         </div>
         <div className="rounded-xl bg-field p-3">
           <p className="font-semibold">O grupo</p>
           <p className="text-muted">
-            {remote.players} jogadores · {remote.rules} regras
+            {remote.players} jogadores · {remote.rules} regras · {remote.history} peladas
           </p>
         </div>
       </div>
@@ -95,8 +95,9 @@ function MergeCard({
         </li>
         <li>
           <b className="text-main">{plan.addedPlayers.length}</b> jogador(es) novo(s) e{" "}
-          <b className="text-main">{plan.addedRules.length}</b> regra(s) nova(s) serão adicionados
-          ao grupo.
+          <b className="text-main">{plan.addedRules.length}</b> regra(s) nova(s) e{" "}
+          <b className="text-main">{plan.addedHistory.length}</b> pelada(s) do histórico serão
+          adicionados ao grupo.
         </li>
         <li>O sorteio e as configurações do grupo valem, se existirem.</li>
         <li>Uma cópia dos dados deste aparelho fica guardada antes de juntar.</li>

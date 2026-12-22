@@ -18,6 +18,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import type { Player } from "../drawTeams";
+import type { HistoryEntry } from "../history";
 import type { PairRule } from "../rules";
 import { type SavedDraw, uid } from "../utils";
 import {
@@ -36,6 +37,7 @@ import {
   assembleList,
   assignOrds,
   diffList,
+  historySpec,
   ordsOf,
   playerSpec,
   ruleSpec,
@@ -157,6 +159,7 @@ export class CloudSync {
       new DrawBinding(),
       new ListBinding<Player>(K.players, playerSpec, "players"),
       new ListBinding<PairRule>(K.rules, ruleSpec, "rules"),
+      new ListBinding<HistoryEntry>(K.history, historySpec, "history"),
       new SettingsBinding(),
     ];
     for (const b of this.all) for (const k of b.keys) this.bindings.set(k, b);
@@ -612,12 +615,16 @@ export async function fetchGroupData(
       id: d.id,
       data: d.data() as Record<string, unknown>,
     }));
-  const [players, rules] = await Promise.all([read("players"), read("rules")]);
+  const [players, rules, history] = await Promise.all([
+    read("players"),
+    read("rules"),
+    read("history"),
+  ]);
   return {
     data: {
       players: assembleList(playerSpec, players),
       rules: assembleList(ruleSpec, rules),
-      history: [],
+      history: assembleList(historySpec, history),
     },
     playerOrds: ordsOf(players),
   };
@@ -645,6 +652,10 @@ export async function uploadPlan(
     ...plan.addedRules.map(
       (r) => (b: Batch) =>
         b.set(doc(db, `${root}/rules/${r.id}`), ruleSpec.toDoc(r, 0), { merge: true }),
+    ),
+    ...plan.addedHistory.map(
+      (h) => (b: Batch) =>
+        b.set(doc(db, `${root}/history/${h.id}`), historySpec.toDoc(h, 0), { merge: true }),
     ),
   ];
   await commitChunks(db, ops);

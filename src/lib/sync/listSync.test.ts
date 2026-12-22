@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { Player } from "../drawTeams";
+import type { HistoryEntry } from "../history";
 import type { PairRule } from "../rules";
-import { assembleList, assignOrds, diffList, ordsOf, playerSpec, ruleSpec } from "./listSync";
+import {
+  assembleList,
+  assignOrds,
+  diffList,
+  historySpec,
+  ordsOf,
+  playerSpec,
+  ruleSpec,
+} from "./listSync";
 
 const P = (id: string, over: Partial<Player> = {}): Player => ({
   id,
@@ -171,5 +180,57 @@ describe("regras entre jogadores", () => {
       { id: "3", data: { a: "x", b: "y", type: "apart", deleted: true } },
     ]);
     expect(list).toEqual([{ id: "1", a: "x", b: "y", type: "apart" }]);
+  });
+});
+
+describe("histórico", () => {
+  const H = (id: string, savedAt: string, over: Partial<HistoryEntry> = {}): HistoryEntry => ({
+    id,
+    savedAt,
+    teams: [[{ id: "p1", name: "Ana", isBeginner: false }], []],
+    matches: [],
+    ranking: [],
+    ...over,
+  });
+
+  it("pelada nova vira documento com o JSON; sem mudança não gera nada", () => {
+    const h = H("h1", "2026-03-01T10:00:00.000Z");
+    const [op] = diffList(historySpec, [], [h], new Map());
+    expect(op.id).toBe("h1");
+    expect(op.data).toMatchObject({ savedAt: h.savedAt, deleted: false });
+    expect(JSON.parse(op.data.json as string)).toEqual(h);
+    expect(diffList(historySpec, [h], [{ ...h }], new Map())).toEqual([]);
+  });
+
+  it("editar um jogo grava o JSON novo; apagar vira lápide e desfazer revive", () => {
+    const a = H("h1", "2026-03-01T10:00:00.000Z");
+    const edited = H("h1", a.savedAt, {
+      matches: [{ id: "0-0-0", round: 1, a: 0, b: 1, winner: 0 }],
+    });
+    const [ed] = diffList(historySpec, [a], [edited], new Map());
+    expect(JSON.parse(ed.data.json as string).matches).toHaveLength(1);
+    expect(diffList(historySpec, [a], [], new Map())).toEqual([
+      { id: "h1", data: { deleted: true } },
+    ]);
+    const [back] = diffList(historySpec, [], [a], new Map());
+    expect(back.data.deleted).toBe(false);
+  });
+
+  it("lê de volta com o mais recente primeiro; ignora apagados e JSON ruim", () => {
+    const mk = (id: string, savedAt: string) => ({
+      id,
+      data: { json: JSON.stringify(H(id, savedAt)), savedAt, deleted: false },
+    });
+    const list = assembleList(historySpec, [
+      mk("old", "2026-01-01T00:00:00.000Z"),
+      mk("new", "2026-03-01T00:00:00.000Z"),
+      { id: "gone", data: { json: "{}", savedAt: "x", deleted: true } },
+      { id: "bad", data: { json: "{quebrado", savedAt: "x", deleted: false } },
+      {
+        id: "semtimes",
+        data: { json: '{"savedAt":"2026-02-01T00:00:00.000Z"}', savedAt: "x", deleted: false },
+      },
+    ]);
+    expect(list.map((h) => h.id)).toEqual(["new", "old"]);
   });
 });

@@ -135,15 +135,12 @@ async function finishConnect(code: string): Promise<void> {
   set({ group });
 }
 
-/** O histórico entra na junção quando ele também sincronizar. */
-const SYNC_HISTORY = false;
-
 function localData(): GroupData {
   const store = getLocalStore();
   return {
     players: store.read(K.players),
     rules: store.read(K.rules),
-    history: SYNC_HISTORY ? store.read(K.history) : [],
+    history: store.read(K.history),
   };
 }
 
@@ -152,8 +149,8 @@ export interface JoinPrep {
   /** há dados dos dois lados: o usuário precisa escolher o que fazer */
   needsDecision: boolean;
   plan: MigrationPlan;
-  local: { players: number; rules: number };
-  remote: { players: number; rules: number };
+  local: { players: number; rules: number; history: number };
+  remote: { players: number; rules: number; history: number };
   playerOrds: Map<string, number>;
   remoteData: GroupData;
 }
@@ -176,8 +173,16 @@ export async function prepareJoin(code: string): Promise<JoinPrep> {
       code,
       needsDecision: hasLocalData(local) && !isEmptyGroup(remote),
       plan,
-      local: { players: local.players.length, rules: local.rules.length },
-      remote: { players: remote.players.length, rules: remote.rules.length },
+      local: {
+        players: local.players.length,
+        rules: local.rules.length,
+        history: local.history.length,
+      },
+      remote: {
+        players: remote.players.length,
+        rules: remote.rules.length,
+        history: remote.history.length,
+      },
       playerOrds,
       remoteData: remote,
     };
@@ -222,6 +227,7 @@ export async function confirmJoin(prep: JoinPrep, choice: "merge" | "discard"): 
       const store = getLocalStore();
       store.writeRemote(K.players.key, prep.plan.players);
       store.writeRemote(K.rules.key, prep.plan.rules);
+      store.writeRemote(K.history.key, prep.plan.history);
     }
     await finishConnect(prep.code);
   } catch (e) {
