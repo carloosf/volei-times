@@ -149,8 +149,8 @@ export function PlayersTab({ players, setPlayers, rules, setRules }: Props) {
   };
 
   return (
-    <div className="space-y-5 md:grid md:grid-cols-2 md:items-start md:gap-x-5 md:gap-y-5 md:space-y-0">
-      <section className="md:col-start-1">
+    <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-5 lg:gap-y-5 lg:space-y-0 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
+      <section className="lg:col-start-1">
         <SectionTitle>{editingId ? "Editar jogador" : "Novo jogador"}</SectionTitle>
         <form onSubmit={submit} className="space-y-2.5 rounded-2xl bg-panel p-3">
           <input
@@ -197,7 +197,7 @@ export function PlayersTab({ players, setPlayers, rules, setRules }: Props) {
         </form>
       </section>
 
-      <div className="flex flex-wrap gap-2 md:col-start-1">
+      <div className="flex flex-wrap gap-2 lg:col-start-1">
         <button type="button" onClick={shareList} className={chip}>
           Compartilhar lista
         </button>
@@ -219,7 +219,7 @@ export function PlayersTab({ players, setPlayers, rules, setRules }: Props) {
       </div>
 
       {showPaste && (
-        <div className="space-y-2 rounded-2xl bg-panel p-3 md:col-start-1">
+        <div className="space-y-2 rounded-2xl bg-panel p-3 lg:col-start-1">
           <textarea
             className={`${field} h-32 py-2`}
             placeholder={"Um nome por linha\nAna\nBruno\nCarla"}
@@ -236,7 +236,7 @@ export function PlayersTab({ players, setPlayers, rules, setRules }: Props) {
         </div>
       )}
 
-      <section className="md:col-start-2 md:row-span-4 md:row-start-1">
+      <section className="lg:col-start-2 lg:row-span-4 lg:row-start-1 2xl:col-start-3">
         <SectionTitle>
           Jogadores · {players.filter((p) => p.present).length}/{players.length}
         </SectionTitle>
@@ -289,7 +289,7 @@ export function PlayersTab({ players, setPlayers, rules, setRules }: Props) {
         )}
       </section>
 
-      <section className="md:col-start-1">
+      <section className="lg:col-start-1 2xl:col-start-2 2xl:row-start-1">
         <SectionTitle>Regras do sorteio</SectionTitle>
         <div className="space-y-2.5 rounded-2xl bg-panel p-3">
           <Segmented

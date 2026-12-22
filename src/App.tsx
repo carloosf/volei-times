@@ -82,7 +82,7 @@ export default function App() {
   const current = TABS.find((t) => t.key === tab) as (typeof TABS)[number];
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-md flex-col bg-app text-main md:grid md:max-w-6xl md:grid-cols-[14rem_minmax(0,1fr)] md:grid-rows-[auto_minmax(0,1fr)_auto]">
+    <div className="mx-auto flex h-full w-full max-w-md flex-col bg-app text-main md:grid md:max-w-none md:grid-cols-[14rem_minmax(0,1fr)] md:grid-rows-[auto_minmax(0,1fr)_auto]">
       <header className="flex items-end justify-between px-5 pb-2 pt-[max(1.25rem,env(safe-area-inset-top))] md:col-start-2 md:row-start-1 md:px-6 md:pt-6">
         <div>
           <h1 className="text-[32px] font-bold leading-tight tracking-tight">{current.label}</h1>

@@ -88,7 +88,7 @@ export function HistoryTab({ history, setHistory }: Props) {
   }
 
   return (
-    <div className="space-y-3 md:mx-auto md:max-w-3xl">
+    <div className="space-y-3 md:mx-auto md:max-w-3xl xl:max-w-6xl">
       <Segmented
         value={view}
         onChange={setView}
@@ -129,7 +129,7 @@ export function HistoryTab({ history, setHistory }: Props) {
       ) : shown.length === 0 ? (
         <p className="py-8 text-center text-faint">Nenhuma pelada encontrada com esse filtro.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-2 xl:grid xl:grid-cols-2 xl:items-start xl:gap-2 xl:space-y-0">
           {shown.map((e) => {
             const open = openId === e.id;
             const top = e.ranking[0];
