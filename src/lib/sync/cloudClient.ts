@@ -4,6 +4,14 @@ import type { CloudSync } from "./cloud";
 import { cloudAvailable, firebaseConfig } from "./firebase";
 import { type GroupState, generateGroupCode, isValidCode, readGroup, writeGroup } from "./group";
 import { getLocalStore } from "./index";
+import { K } from "./keys";
+import {
+  type GroupData,
+  type MigrationPlan,
+  hasLocalData,
+  isEmptyGroup,
+  planMigration,
+} from "./migration";
 
 /**
  * Liga e desliga a sincronização deste aparelho. O código do Firebase (grande) só é baixado
@@ -111,10 +119,111 @@ async function connect(code: string, create: boolean): Promise<void> {
     const database = await db();
     if (create) await mod.createGroup(database, code);
     else if (!(await mod.groupExists(database, code))) throw new Error("Grupo não encontrado.");
-    const group = { code, migrated: false };
-    writeGroup(group);
-    await attach(code);
-    set({ group });
+    await finishConnect(code);
+  } catch (e) {
+    set({ error: friendly(e) });
+    throw e;
+  } finally {
+    set({ busy: false });
+  }
+}
+
+async function finishConnect(code: string): Promise<void> {
+  const group = { code, migrated: true };
+  writeGroup(group);
+  await attach(code);
+  set({ group });
+}
+
+/** O histórico entra na junção quando ele também sincronizar. */
+const SYNC_HISTORY = false;
+
+function localData(): GroupData {
+  const store = getLocalStore();
+  return {
+    players: store.read(K.players),
+    rules: store.read(K.rules),
+    history: SYNC_HISTORY ? store.read(K.history) : [],
+  };
+}
+
+export interface JoinPrep {
+  code: string;
+  /** há dados dos dois lados: o usuário precisa escolher o que fazer */
+  needsDecision: boolean;
+  plan: MigrationPlan;
+  local: { players: number; rules: number };
+  remote: { players: number; rules: number };
+  playerOrds: Map<string, number>;
+  remoteData: GroupData;
+}
+
+/** Confere o código, lê o que o grupo já tem e calcula a junção (sem alterar nada ainda). */
+export async function prepareJoin(code: string): Promise<JoinPrep> {
+  if (!isValidCode(code)) {
+    set({ error: "Código inválido." });
+    throw new Error("Código inválido.");
+  }
+  set({ busy: true, error: null });
+  try {
+    const mod = await import("./cloud");
+    const database = await db();
+    if (!(await mod.groupExists(database, code))) throw new Error("Grupo não encontrado.");
+    const { data: remote, playerOrds } = await mod.fetchGroupData(database, code);
+    const local = localData();
+    const plan = planMigration(local, remote);
+    return {
+      code,
+      needsDecision: hasLocalData(local) && !isEmptyGroup(remote),
+      plan,
+      local: { players: local.players.length, rules: local.rules.length },
+      remote: { players: remote.players.length, rules: remote.rules.length },
+      playerOrds,
+      remoteData: remote,
+    };
+  } catch (e) {
+    set({ error: friendly(e) });
+    throw e;
+  } finally {
+    set({ busy: false });
+  }
+}
+
+/** Guarda uma cópia do que há no aparelho antes de mexer (recuperável pelo botão de exportar). */
+function backupBeforeMerge(): void {
+  try {
+    const store = getLocalStore();
+    localStorage.setItem(
+      "vt.backup.premigration",
+      JSON.stringify({
+        savedAt: new Date().toISOString(),
+        players: store.read(K.players),
+        rules: store.read(K.rules),
+        history: store.read(K.history),
+        draw: store.read(K.draw),
+        config: store.read(K.config),
+        jokers: store.read(K.jokers),
+      }),
+    );
+  } catch {
+    /* sem espaço: segue sem a cópia */
+  }
+}
+
+/** Entra no grupo: "merge" junta os dados do aparelho com os do grupo; "discard" usa só os do grupo. */
+export async function confirmJoin(prep: JoinPrep, choice: "merge" | "discard"): Promise<void> {
+  set({ busy: true, error: null });
+  try {
+    const mod = await import("./cloud");
+    const database = await db();
+    backupBeforeMerge();
+    if (prep.needsDecision && choice === "merge") {
+      await mod.uploadPlan(database, prep.code, prep.plan, prep.playerOrds);
+      const store = getLocalStore();
+      store.writeRemote(K.players.key, prep.plan.players);
+      store.writeRemote(K.rules.key, prep.plan.rules);
+    }
+    await finishConnect(prep.code);
   } catch (e) {
     set({ error: friendly(e) });
     throw e;
@@ -128,15 +237,6 @@ export async function createNewGroup(): Promise<string> {
   const code = generateGroupCode();
   await connect(code, true);
   return code;
-}
-
-/** Entra num grupo existente pelo código. */
-export async function joinGroup(code: string): Promise<void> {
-  if (!isValidCode(code)) {
-    set({ error: "Código inválido." });
-    throw new Error("Código inválido.");
-  }
-  await connect(code, false);
 }
 
 /** Sai do grupo: os dados continuam neste aparelho, mas deixam de sincronizar. */

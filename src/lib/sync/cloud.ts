@@ -8,6 +8,7 @@ import {
   collection,
   doc,
   getDocFromServer,
+  getDocsFromServer,
   initializeFirestore,
   memoryLocalCache,
   onSnapshot,
@@ -16,6 +17,8 @@ import {
   setDoc,
   writeBatch,
 } from "firebase/firestore";
+import type { Player } from "../drawTeams";
+import type { PairRule } from "../rules";
 import { type SavedDraw, uid } from "../utils";
 import {
   type DrawStructure,
@@ -26,10 +29,22 @@ import {
   structureJson,
 } from "./drawSync";
 import { K } from "./keys";
+import {
+  type DocOp,
+  type ListSpec,
+  type RemoteDoc,
+  assembleList,
+  assignOrds,
+  diffList,
+  ordsOf,
+  playerSpec,
+  ruleSpec,
+} from "./listSync";
 import type { LocalStore } from "./localStore";
 import { EventClock, type MatchEvent, eventsFromMatches } from "./matchEvents";
+import type { GroupData, MigrationPlan } from "./migration";
 import { sameValue } from "./stable";
-import type { SyncStatus } from "./store";
+import type { StoreKey, SyncStatus } from "./store";
 
 // --- Abertura do banco -------------------------------------------------------------------------
 
@@ -85,9 +100,10 @@ interface Ctx {
 }
 
 interface Binding {
-  key: string;
+  /** chaves do `LocalStore` que este vínculo cuida */
+  keys: string[];
   start(ctx: Ctx): FsUnsubscribe;
-  push(prev: unknown, next: unknown): void;
+  push(prev: unknown, next: unknown, key: string): void;
 }
 
 /** Operações em lotes de até 400 (o limite do Firestore é 500 por lote). */
@@ -104,6 +120,7 @@ const SERVER_WAIT_MS = 8000;
 export class CloudSync {
   private ctx: Ctx;
   private bindings = new Map<string, Binding>();
+  private all: Binding[] = [];
   private unsubs: FsUnsubscribe[] = [];
   private reports = new Map<string, SnapshotMetadata>();
   private errored: string | null = null;
@@ -136,7 +153,13 @@ export class CloudSync {
         this.recomputeStatus();
       },
     };
-    for (const b of [new DrawBinding()]) this.bindings.set(b.key, b);
+    this.all = [
+      new DrawBinding(),
+      new ListBinding<Player>(K.players, playerSpec, "players"),
+      new ListBinding<PairRule>(K.rules, ruleSpec, "rules"),
+      new SettingsBinding(),
+    ];
+    for (const b of this.all) for (const k of b.keys) this.bindings.set(k, b);
   }
 
   /** Último erro de comunicação (permissão negada, por exemplo), se houver. */
@@ -150,12 +173,12 @@ export class CloudSync {
     this.local.setStatus("syncing");
     this.unhook = this.local.addWriteHook((key, prev, next) => {
       try {
-        this.bindings.get(key)?.push(prev, next);
+        this.bindings.get(key)?.push(prev, next, key);
       } catch (e) {
         this.ctx.fail(e);
       }
     });
-    for (const b of this.bindings.values()) this.unsubs.push(b.start(this.ctx));
+    for (const b of this.all) this.unsubs.push(b.start(this.ctx));
     if (typeof window !== "undefined") {
       window.addEventListener("online", this.onNet);
       window.addEventListener("offline", this.onNet);
@@ -206,7 +229,7 @@ const EVENT_TYPES = new Set(["point", "winner", "swap", "reset", "cycle"]);
 const STRUCTURE_DEBOUNCE_MS = 350;
 
 class DrawBinding implements Binding {
-  key = K.draw.key;
+  keys = [K.draw.key];
   private ctx!: Ctx;
   private structure: DrawStructure | null = null;
   private docSeen = false;
@@ -435,4 +458,194 @@ type SavedDrawOrNull = SavedDraw | null;
 
 function stripUndefined<T extends object>(o: T): Record<string, unknown> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+}
+
+// --- Listas (jogadores, regras) ----------------------------------------------------------------
+
+type Batch = ReturnType<typeof writeBatch>;
+
+const setOp = (ctx: Ctx, coll: string, op: DocOp) => (b: Batch) =>
+  b.set(doc(ctx.col(coll), op.id), op.data, { merge: true });
+
+class ListBinding<T> implements Binding {
+  keys: string[];
+  private ctx!: Ctx;
+  private docs: RemoteDoc[] = [];
+  private ords = new Map<string, number>();
+  private seen = false;
+  private server = false;
+  private initialDone = false;
+
+  constructor(
+    private storeKey: StoreKey<T[]>,
+    private spec: ListSpec<T>,
+    private reportId: string,
+  ) {
+    this.keys = [storeKey.key];
+  }
+
+  start(ctx: Ctx): FsUnsubscribe {
+    this.ctx = ctx;
+    return onSnapshot(
+      ctx.col(this.spec.coll),
+      { includeMetadataChanges: true },
+      (snap) => {
+        ctx.report(this.reportId, snap.metadata);
+        this.seen = true;
+        if (!snap.metadata.fromCache) this.server = true;
+        this.docs = snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+        this.ords = ordsOf(this.docs);
+        this.recompute();
+      },
+      (e) => ctx.fail(e),
+    );
+  }
+
+  private recompute(): void {
+    if (!this.seen) return;
+    const { local } = this.ctx;
+    const mine = local.read(this.storeKey);
+    if (!this.initialDone && this.server) {
+      this.initialDone = true;
+      // o grupo ainda não tem nada e este aparelho tem: sobe o do aparelho
+      if (this.docs.length === 0 && mine.length > 0) {
+        void this.upload(diffList(this.spec, [], mine, this.ords));
+        return;
+      }
+    }
+    if (this.docs.length === 0 && !this.initialDone) return; // só cache vazio: espera o servidor
+    const next = assembleList(this.spec, this.docs);
+    if (!sameValue(next, mine)) local.writeRemote(this.storeKey.key, next);
+  }
+
+  push(prev: unknown, next: unknown): void {
+    const ops = diffList(this.spec, prev as T[], next as T[], this.ords);
+    if (ops.length) void this.upload(ops);
+  }
+
+  private async upload(ops: DocOp[]): Promise<void> {
+    try {
+      await commitChunks(
+        this.ctx.db,
+        ops.map((op) => setOp(this.ctx, this.spec.coll, op)),
+      );
+    } catch (e) {
+      this.ctx.fail(e);
+    }
+  }
+}
+
+// --- Configurações do grupo (nº de jogadores por time, coringas) -------------------------------
+
+const validConfig = (c: unknown): c is { mode: "teams" | "perTeam"; value: number } => {
+  const o = c as { mode?: unknown; value?: unknown } | null;
+  return (
+    !!o &&
+    (o.mode === "teams" || o.mode === "perTeam") &&
+    Number.isInteger(o.value) &&
+    (o.value as number) >= 1 &&
+    (o.value as number) <= 99
+  );
+};
+
+class SettingsBinding implements Binding {
+  keys = [K.config.key, K.jokers.key];
+  private ctx!: Ctx;
+  private initialDone = false;
+
+  start(ctx: Ctx): FsUnsubscribe {
+    this.ctx = ctx;
+    return onSnapshot(
+      ctx.ref("state/settings"),
+      { includeMetadataChanges: true },
+      (snap) => {
+        ctx.report("settings", snap.metadata);
+        const { local } = ctx;
+        if (!this.initialDone && !snap.metadata.fromCache) {
+          this.initialDone = true;
+          if (!snap.exists()) {
+            // o grupo ainda não tem configurações: sobem as deste aparelho
+            void this.write({ config: local.read(K.config), jokers: local.read(K.jokers) });
+            return;
+          }
+        }
+        if (!snap.exists()) return;
+        const d = snap.data();
+        if (validConfig(d.config) && !sameValue(d.config, local.read(K.config))) {
+          local.writeRemote(K.config.key, { mode: d.config.mode, value: d.config.value });
+        }
+        if (typeof d.jokers === "boolean" && d.jokers !== local.read(K.jokers)) {
+          local.writeRemote(K.jokers.key, d.jokers);
+        }
+      },
+      (e) => ctx.fail(e),
+    );
+  }
+
+  push(_prev: unknown, next: unknown, key: string): void {
+    if (key === K.config.key) {
+      if (validConfig(next)) void this.write({ config: { mode: next.mode, value: next.value } });
+    } else if (typeof next === "boolean") {
+      void this.write({ jokers: next });
+    }
+  }
+
+  private async write(data: Record<string, unknown>): Promise<void> {
+    try {
+      await setDoc(this.ctx.ref("state/settings"), data, { merge: true });
+    } catch (e) {
+      this.ctx.fail(e);
+    }
+  }
+}
+
+// --- Primeira sincronização --------------------------------------------------------------------
+
+/** Lê do servidor o que o grupo já tem (para mostrar e calcular a junção antes de entrar). */
+export async function fetchGroupData(
+  db: Firestore,
+  code: string,
+): Promise<{ data: GroupData; playerOrds: Map<string, number> }> {
+  const root = groupRoot(code);
+  const read = async (name: string): Promise<RemoteDoc[]> =>
+    (await getDocsFromServer(collection(db, `${root}/${name}`))).docs.map((d) => ({
+      id: d.id,
+      data: d.data() as Record<string, unknown>,
+    }));
+  const [players, rules] = await Promise.all([read("players"), read("rules")]);
+  return {
+    data: {
+      players: assembleList(playerSpec, players),
+      rules: assembleList(ruleSpec, rules),
+      history: [],
+    },
+    playerOrds: ordsOf(players),
+  };
+}
+
+/** Grava no grupo o que veio do aparelho (jogadores e regras novos), já com ordem correta. */
+export async function uploadPlan(
+  db: Firestore,
+  code: string,
+  plan: MigrationPlan,
+  playerOrds: Map<string, number>,
+) {
+  const root = groupRoot(code);
+  const ords = assignOrds(
+    plan.players.map((p) => p.id),
+    playerOrds,
+  );
+  const ops: ((b: Batch) => void)[] = [
+    ...plan.addedPlayers.map(
+      (p) => (b: Batch) =>
+        b.set(doc(db, `${root}/players/${p.id}`), playerSpec.toDoc(p, ords.get(p.id) as number), {
+          merge: true,
+        }),
+    ),
+    ...plan.addedRules.map(
+      (r) => (b: Batch) =>
+        b.set(doc(db, `${root}/rules/${r.id}`), ruleSpec.toDoc(r, 0), { merge: true }),
+    ),
+  ];
+  await commitChunks(db, ops);
 }

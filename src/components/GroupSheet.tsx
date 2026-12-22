@@ -2,15 +2,18 @@ import { useEffect, useState } from "react";
 import { shareText } from "../lib/device";
 import { type SyncStatus, useSyncStatus } from "../lib/sync";
 import {
+  type JoinPrep,
   cloudError,
+  confirmJoin,
   createNewGroup,
-  joinGroup,
   leaveGroup,
+  prepareJoin,
   useCloud,
 } from "../lib/sync/cloudClient";
 import { cloudAvailable } from "../lib/sync/firebase";
 import { formatCode, inviteBase, joinLink, parseJoinInput } from "../lib/sync/group";
 import { copyText } from "../lib/utils";
+import { QrScanner } from "./QrScanner";
 import { useFeedback } from "./feedback";
 
 const STATUS_TEXT: Record<SyncStatus, string> = {
@@ -54,6 +57,73 @@ function QrImage({ text }: { text: string }) {
   );
 }
 
+function MergeCard({
+  prep,
+  busy,
+  onMerge,
+  onDiscard,
+  onCancel,
+}: {
+  prep: JoinPrep;
+  busy: boolean;
+  onMerge: () => void;
+  onDiscard: () => void;
+  onCancel: () => void;
+}) {
+  const { plan, local, remote } = prep;
+  return (
+    <div className="space-y-3 border-t border-line pt-4">
+      <h3 className="text-[17px] font-semibold">Juntar os dados deste aparelho com o grupo?</h3>
+      <div className="grid grid-cols-2 gap-2 text-sm">
+        <div className="rounded-xl bg-field p-3">
+          <p className="font-semibold">Este aparelho</p>
+          <p className="text-muted">
+            {local.players} jogadores · {local.rules} regras
+          </p>
+        </div>
+        <div className="rounded-xl bg-field p-3">
+          <p className="font-semibold">O grupo</p>
+          <p className="text-muted">
+            {remote.players} jogadores · {remote.rules} regras
+          </p>
+        </div>
+      </div>
+      <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
+        <li>
+          <b className="text-main">{plan.matchedPlayers}</b> jogador(es) deste aparelho já existem
+          no grupo (mesmo nome) e viram um só, valendo o cadastro do grupo.
+        </li>
+        <li>
+          <b className="text-main">{plan.addedPlayers.length}</b> jogador(es) novo(s) e{" "}
+          <b className="text-main">{plan.addedRules.length}</b> regra(s) nova(s) serão adicionados
+          ao grupo.
+        </li>
+        <li>O sorteio e as configurações do grupo valem, se existirem.</li>
+        <li>Uma cópia dos dados deste aparelho fica guardada antes de juntar.</li>
+      </ul>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onMerge}
+        className="h-12 w-full rounded-xl bg-accent text-[17px] font-semibold text-white disabled:opacity-50"
+      >
+        {busy ? "Juntando…" : "Juntar tudo (recomendado)"}
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onDiscard}
+        className="h-11 w-full rounded-xl bg-btn text-[15px] font-semibold text-accent disabled:opacity-50"
+      >
+        Entrar sem enviar os dados deste aparelho
+      </button>
+      <button type="button" onClick={onCancel} className="h-10 w-full text-[15px] text-muted">
+        Cancelar
+      </button>
+    </div>
+  );
+}
+
 export function GroupSheet({
   onClose,
   initialCode,
@@ -66,19 +136,38 @@ export function GroupSheet({
   const { confirm, toast } = useFeedback();
   const [input, setInput] = useState(initialCode ?? "");
   const [reveal, setReveal] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [prep, setPrep] = useState<JoinPrep | null>(null);
   const code = group.code;
   const link = code ? joinLink(inviteBase(window.location), code) : "";
 
-  const submitJoin = async () => {
-    const parsed = parseJoinInput(input);
-    if (!parsed) return;
+  const finishJoin = async (p: JoinPrep, choice: "merge" | "discard") => {
     try {
-      await joinGroup(parsed);
+      await confirmJoin(p, choice);
+      setPrep(null);
       setInput("");
       toast("Você entrou no grupo");
     } catch {
       /* o erro aparece na tela */
     }
+  };
+
+  const submitJoin = async (value = input) => {
+    const parsed = parseJoinInput(value);
+    if (!parsed) return;
+    try {
+      const p = await prepareJoin(parsed);
+      if (p.needsDecision) setPrep(p);
+      else await finishJoin(p, "merge");
+    } catch {
+      /* o erro aparece na tela */
+    }
+  };
+
+  const onScanned = (c: string) => {
+    setScanning(false);
+    setInput(c);
+    void submitJoin(c);
   };
 
   const create = async () => {
@@ -220,45 +309,67 @@ export function GroupSheet({
           </>
         ) : (
           <>
-            <p className="text-sm text-muted">
-              Hoje os dados ficam só neste aparelho. Com um grupo, todo mundo que tiver o código vê
-              e edita os mesmos jogadores, sorteio, placar e histórico, em tempo real.
-            </p>
             {error && <p className="text-sm text-danger">{error}</p>}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={create}
-              className="h-12 w-full rounded-xl bg-accent text-[17px] font-semibold text-white disabled:opacity-50"
-            >
-              {busy ? "Aguarde…" : "Criar grupo novo"}
-            </button>
+            {!prep && !scanning && (
+              <>
+                <p className="text-sm text-muted">
+                  Hoje os dados ficam só neste aparelho. Com um grupo, todo mundo que tiver o código
+                  vê e edita os mesmos jogadores, sorteio, placar e histórico, em tempo real.
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={create}
+                  className="h-12 w-full rounded-xl bg-accent text-[17px] font-semibold text-white disabled:opacity-50"
+                >
+                  {busy ? "Aguarde…" : "Criar grupo novo"}
+                </button>
+              </>
+            )}
 
-            <div className="space-y-2 border-t border-line pt-4">
-              <p className="text-sm font-semibold text-muted">Já tem um código?</p>
-              <input
-                aria-label="Código do grupo"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Cole o código ou o link"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-                className="h-12 w-full rounded-xl bg-field px-3 text-base placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent/60"
+            {prep ? (
+              <MergeCard
+                prep={prep}
+                busy={busy}
+                onMerge={() => finishJoin(prep, "merge")}
+                onDiscard={() => finishJoin(prep, "discard")}
+                onCancel={() => setPrep(null)}
               />
-              <button
-                type="button"
-                disabled={busy || !parseJoinInput(input)}
-                onClick={submitJoin}
-                className="h-12 w-full rounded-xl bg-btn text-[17px] font-semibold text-accent disabled:opacity-40"
-              >
-                Entrar no grupo
-              </button>
-              <p className="text-xs text-faint">
-                Ao entrar, o sorteio atual deste aparelho é substituído pelo do grupo, se o grupo já
-                tiver um.
-              </p>
-            </div>
+            ) : scanning ? (
+              <QrScanner onCode={onScanned} onClose={() => setScanning(false)} />
+            ) : (
+              <div className="space-y-2 border-t border-line pt-4">
+                <p className="text-sm font-semibold text-muted">Já tem um código?</p>
+                <input
+                  aria-label="Código do grupo"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="Cole o código ou o link"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="h-12 w-full rounded-xl bg-field px-3 text-base placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent/60"
+                />
+                <div className="grid grid-cols-[1fr_auto] gap-2">
+                  <button
+                    type="button"
+                    disabled={busy || !parseJoinInput(input)}
+                    onClick={() => submitJoin()}
+                    className="h-12 rounded-xl bg-btn text-[17px] font-semibold text-accent disabled:opacity-40"
+                  >
+                    {busy ? "Verificando…" : "Entrar no grupo"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setScanning(true)}
+                    className="h-12 rounded-xl bg-btn px-4 text-[15px] font-semibold text-accent disabled:opacity-40"
+                  >
+                    📷 Ler QR
+                  </button>
+                </div>
+              </div>
+            )}
 
             <Privacy />
           </>

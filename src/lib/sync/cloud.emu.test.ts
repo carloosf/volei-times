@@ -10,12 +10,15 @@ import {
   memoryLocalCache,
 } from "firebase/firestore";
 import { afterAll, describe, expect, it } from "vitest";
+import type { Player } from "../drawTeams";
+import type { PairRule } from "../rules";
 import { roundRobin } from "../schedule";
 import type { SavedDraw } from "../utils";
-import { CloudSync, createGroup, groupExists } from "./cloud";
+import { CloudSync, createGroup, fetchGroupData, groupExists, uploadPlan } from "./cloud";
 import { generateGroupCode } from "./group";
 import { K } from "./keys";
 import { LocalStore, MemoryStorage } from "./localStore";
+import { planMigration } from "./migration";
 
 const [HOST, PORT] = (process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080").split(":");
 let n = 0;
@@ -206,5 +209,139 @@ describe("sorteio e placar entre dois aparelhos", () => {
     expect(second.matches?.[0].scoreA).toBeUndefined();
     A.sync.stop();
     B.sync.stop();
+  });
+});
+
+const P = (id: string, name: string, over: Partial<Player> = {}): Player => ({
+  id,
+  name,
+  isBeginner: false,
+  invitedBy: null,
+  present: true,
+  ...over,
+});
+const players = (d: { local: LocalStore }) => d.local.read(K.players);
+
+/** Espera um documento qualquer chegar ao servidor (para o segundo aparelho começar depois). */
+const docOnServer = async (db: Firestore, path: string) => {
+  const t0 = Date.now();
+  for (;;) {
+    if ((await getDocFromServer(doc(db, path))).exists()) return;
+    if (Date.now() - t0 > 8000) throw new Error(`não chegou ao servidor: ${path}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+
+describe("jogadores, regras e configurações entre dois aparelhos", () => {
+  it("a lista do aparelho sobe para um grupo vazio e o outro aparelho a recebe na ordem", async () => {
+    const code = generateGroupCode();
+    const A = device(code, "a");
+    const B = device(code, "b");
+    await createGroup(A.db, code);
+    A.local.write(K.players, [P("p1", "Ana"), P("p2", "Bia"), P("p3", "Carlos")]);
+    A.sync.start();
+    await docOnServer(A.db, `grupos/${code}/players/p3`);
+    B.sync.start();
+    await waitFor(() => players(B).length === 3, "B recebe 3 jogadores");
+    expect(players(B).map((p) => p.name)).toEqual(["Ana", "Bia", "Carlos"]);
+    A.sync.stop();
+    B.sync.stop();
+  });
+
+  it("adicionar, editar, apagar e desfazer chegam ao outro aparelho; edições de campos diferentes se somam", async () => {
+    const code = generateGroupCode();
+    const A = device(code, "a");
+    const B = device(code, "b");
+    await createGroup(A.db, code);
+    A.local.write(K.players, [P("p1", "Ana"), P("p2", "Bia")]);
+    A.sync.start();
+    await docOnServer(A.db, `grupos/${code}/players/p2`);
+    B.sync.start();
+    await waitFor(() => players(B).length === 2, "B recebe");
+    await waitFor(() => A.local.status() === "online" && B.local.status() === "online", "online");
+
+    // adicionar no meio da lista: fica entre os vizinhos nos dois aparelhos
+    A.local.update(K.players, (l) => [l[0], P("p3", "Duda"), l[1]]);
+    await waitFor(() => players(B).length === 3, "novo jogador");
+    expect(players(B).map((p) => p.name)).toEqual(["Ana", "Duda", "Bia"]);
+
+    // campos diferentes do mesmo jogador, ao mesmo tempo
+    A.local.update(K.players, (l) =>
+      l.map((p) => (p.id === "p1" ? { ...p, name: "Ana Paula" } : p)),
+    );
+    B.local.update(K.players, (l) => l.map((p) => (p.id === "p1" ? { ...p, present: false } : p)));
+    const done = (d: { local: LocalStore }) =>
+      players(d).find((p) => p.id === "p1")?.name === "Ana Paula" &&
+      players(d).find((p) => p.id === "p1")?.present === false;
+    await waitFor(() => done(A) && done(B), "as duas edições se somam");
+
+    // apagar e desfazer
+    const before = players(A);
+    A.local.update(K.players, (l) => l.filter((p) => p.id !== "p2"));
+    await waitFor(() => players(B).every((p) => p.id !== "p2"), "apagado");
+    A.local.write(K.players, before);
+    await waitFor(() => players(B).some((p) => p.id === "p2"), "desfeito");
+    expect(players(B).map((p) => p.id)).toEqual(["p1", "p3", "p2"]);
+    A.sync.stop();
+    B.sync.stop();
+  });
+
+  it("regras e configurações do grupo sincronizam", async () => {
+    const code = generateGroupCode();
+    const A = device(code, "a");
+    const B = device(code, "b");
+    await createGroup(A.db, code);
+    A.local.write(K.config, { mode: "perTeam", value: 6 });
+    A.sync.start();
+    await docOnServer(A.db, `grupos/${code}/state/settings`);
+    B.sync.start();
+    await waitFor(() => B.local.read(K.config).value === 6, "B adota a configuração do grupo");
+
+    const rule: PairRule = { id: "r1", a: "p1", b: "p2", type: "apart" };
+    A.local.write(K.rules, [rule]);
+    await waitFor(() => B.local.read(K.rules).length === 1, "regra");
+    B.local.write(K.rules, [{ ...rule, type: "together" }]);
+    await waitFor(() => A.local.read(K.rules)[0]?.type === "together", "tipo da regra");
+    B.local.write(K.rules, []);
+    await waitFor(() => A.local.read(K.rules).length === 0, "regra removida");
+
+    B.local.write(K.jokers, false);
+    await waitFor(() => A.local.read(K.jokers) === false, "coringas");
+    A.local.write(K.config, { mode: "teams", value: 3 });
+    await waitFor(() => B.local.read(K.config).mode === "teams", "modo");
+    A.sync.stop();
+    B.sync.stop();
+  });
+
+  it("primeira sincronização: junta pelo nome e grava só o que falta no grupo", async () => {
+    const code = generateGroupCode();
+    const A = device(code, "a");
+    await createGroup(A.db, code);
+    A.local.write(K.players, [P("r1", "Ana"), P("r2", "Bia")]);
+    A.sync.start();
+    await docOnServer(A.db, `grupos/${code}/players/r2`);
+    A.sync.stop();
+
+    // aparelho novo, com lista própria (Ana repetida + Carlos) e uma regra
+    const C = device(code, "c");
+    const mine = [P("l1", "ana"), P("l2", "Carlos")];
+    const myRules: PairRule[] = [{ id: "x1", a: "l1", b: "l2", type: "together" }];
+    const { data, playerOrds } = await fetchGroupData(C.db, code);
+    const plan = planMigration({ players: mine, rules: myRules, history: [] }, data);
+    expect(plan.matchedPlayers).toBe(1);
+    await uploadPlan(C.db, code, plan, playerOrds);
+    C.local.write(K.players, plan.players);
+    C.local.write(K.rules, plan.rules);
+    C.sync.start();
+    await waitFor(() => C.local.status() === "online", "C online");
+
+    const after = await fetchGroupData(C.db, code);
+    expect(after.data.players.map((p) => p.name)).toEqual(["Ana", "Bia", "Carlos"]);
+    expect(after.data.rules).toEqual([{ id: "x1", a: "r1", b: "l2", type: "together" }]);
+    // aplicar a mesma junção de novo não acrescenta nada
+    const again = planMigration({ players: mine, rules: myRules, history: [] }, after.data);
+    expect(again.addedPlayers).toEqual([]);
+    expect(again.addedRules).toEqual([]);
+    C.sync.stop();
   });
 });

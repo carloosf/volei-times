@@ -162,6 +162,9 @@ Capacitor 7 ou mais novo. Este projeto usa o Capacitor 6 (ex.:
 O app pode sincronizar os dados do grupo pela nuvem (Firebase/Firestore, plano gratuito). É opcional: sem grupo, tudo continua só neste aparelho.
 
 - **Grupo:** o botão com a bolinha de conexão (no topo) abre a tela do grupo. Um aparelho cria o grupo, e os outros entram com o **código** (ou o link/QR). Não há contas: quem tem o código lê e edita tudo.
+- **Entrar:** digitando/colando o código ou o link, ou lendo o QR com a câmera (dentro do app, em "Ler QR", ou com a câmera do celular, que abre o link da versão web).
+- **Primeira sincronização:** se o aparelho já tinha jogadores e o grupo também, o app mostra a regra antes de aplicar: jogadores com o mesmo nome (sem diferenciar maiúsculas, acentos e espaços) viram um só, valendo o cadastro do grupo; os novos e as regras novas são adicionados; sorteio e configurações do grupo valem. Antes de juntar, uma cópia fica em `vt.backup.premigration` (`src/lib/sync/migration.ts`).
+- **Compartilhado:** jogadores (inclusive presença), regras juntos/separados, sorteio atual, placar e configurações do sorteio. Preferências pessoais (tema, modo placar, meta de pontos) ficam em cada aparelho.
 - **Offline primeiro:** o `localStorage` continua sendo o cache. Sem sinal o app funciona e as mudanças sobem quando a conexão volta.
 - **Placar por eventos:** cada ponto é um evento, então dois toques ao mesmo tempo em celulares diferentes somam (`src/lib/sync/matchEvents.ts`).
 - **Privacidade:** com um grupo, nomes, times e resultados ficam num servidor do Google. O código vai no endereço depois do `#`, que o navegador não envia a servidor nenhum.
