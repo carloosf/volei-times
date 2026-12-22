@@ -169,6 +169,12 @@ O app pode sincronizar os dados do grupo pela nuvem (Firebase/Firestore, plano g
 - **Placar por eventos:** cada ponto é um evento, então dois toques ao mesmo tempo em celulares diferentes somam (`src/lib/sync/matchEvents.ts`).
 - **Privacidade:** com um grupo, nomes, times e resultados ficam num servidor do Google. O código vai no endereço depois do `#`, que o navegador não envia a servidor nenhum.
 
+### Backups
+
+O primeiro aparelho que abrir o app no dia, já online e sincronizado, grava um backup (`backups/dia-AAAA-MM-DD`) com jogadores, regras, histórico e configurações. As regras do Firestore (`firestore.rules`) não deixam alterar um backup e só deixam apagar os que têm mais de 30 dias, então o app apaga os vencidos sozinho. Na tela do grupo dá para **salvar um backup agora**, **ver a lista** e **restaurar uma data**: antes de restaurar o app tira uma foto dos dados atuais ("antes de restaurar"), e a restauração passa pelo caminho normal de sincronização, então todos os aparelhos recebem. O sorteio atual não faz parte do backup.
+
+Limite: o backup mora no mesmo projeto Firebase dos dados. Ele protege de erros de uso (apagar, editar errado), não da perda do projeto inteiro; para isso existe a exportação em JSON.
+
 ### Configuração (nada de segredos no repositório)
 
 As chaves do Firebase vêm de variáveis `VITE_FIREBASE_*` (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`). Elas só identificam o projeto; a proteção está em `firestore.rules`.

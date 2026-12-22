@@ -14,6 +14,7 @@ import {
   onSnapshot,
   persistentLocalCache,
   persistentMultipleTabManager,
+  serverTimestamp,
   setDoc,
   writeBatch,
 } from "firebase/firestore";
@@ -21,6 +22,7 @@ import type { Player } from "../drawTeams";
 import type { HistoryEntry } from "../history";
 import type { PairRule } from "../rules";
 import { type SavedDraw, uid } from "../utils";
+import { type BackupData, type BackupInfo, expired, parseBackup, serializeBackup } from "./backup";
 import {
   type DrawStructure,
   assembleDraw,
@@ -659,4 +661,80 @@ export async function uploadPlan(
     ),
   ];
   await commitChunks(db, ops);
+}
+
+// --- Backups -----------------------------------------------------------------------------------
+
+/**
+ * Grava uma foto dos dados do grupo (imutável). Devolve false se já existia uma com esse id.
+ * Os pedaços e o documento principal vão no mesmo lote: ou grava tudo ou nada.
+ */
+export async function writeBackup(
+  db: Firestore,
+  code: string,
+  id: string,
+  data: Omit<BackupData, "v">,
+): Promise<boolean> {
+  const root = `${groupRoot(code)}/backups/${id}`;
+  if ((await getDocFromServer(doc(db, root))).exists()) return false;
+  const { parts, counts } = serializeBackup(data);
+  const batch = writeBatch(db);
+  parts.forEach((json, i) => batch.set(doc(db, `${root}/parts/p${i}`), { json }));
+  batch.set(doc(db, root), { createdAt: serverTimestamp(), counts, parts: parts.length });
+  await batch.commit();
+  return true;
+}
+
+export async function listBackups(db: Firestore, code: string): Promise<BackupInfo[]> {
+  const snap = await getDocsFromServer(collection(db, `${groupRoot(code)}/backups`));
+  const out: BackupInfo[] = [];
+  for (const d of snap.docs) {
+    const v = d.data() as {
+      createdAt?: { toMillis(): number };
+      counts?: BackupInfo["counts"];
+      parts?: number;
+    };
+    if (!v.createdAt || typeof v.parts !== "number") continue;
+    out.push({
+      id: d.id,
+      createdAt: v.createdAt.toMillis(),
+      counts: v.counts ?? { players: 0, rules: 0, history: 0 },
+      parts: v.parts,
+    });
+  }
+  return out.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function readBackup(
+  db: Firestore,
+  code: string,
+  info: BackupInfo,
+): Promise<BackupData | null> {
+  const snap = await getDocsFromServer(
+    collection(db, `${groupRoot(code)}/backups/${info.id}/parts`),
+  );
+  const parts = snap.docs
+    .map((d) => ({ n: Number(d.id.slice(1)), json: (d.data() as { json?: string }).json ?? "" }))
+    .sort((a, b) => a.n - b.n);
+  if (parts.length !== info.parts) return null;
+  return parseBackup(parts.map((p) => p.json));
+}
+
+/** Apaga os backups com mais de 30 dias (as regras só deixam apagar esses). */
+export async function deleteExpiredBackups(
+  db: Firestore,
+  code: string,
+  list: readonly BackupInfo[],
+  now = Date.now(),
+): Promise<number> {
+  const old = expired(list, now);
+  for (const b of old) {
+    const base = `${groupRoot(code)}/backups/${b.id}`;
+    const parts = await getDocsFromServer(collection(db, `${base}/parts`));
+    const batch = writeBatch(db);
+    for (const p of parts.docs) batch.delete(p.ref);
+    batch.delete(doc(db, base));
+    await batch.commit();
+  }
+  return old.length;
 }

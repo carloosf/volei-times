@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 import { shareText } from "../lib/device";
 import { type SyncStatus, useSyncStatus } from "../lib/sync";
+import { type BackupInfo, backupLabel } from "../lib/sync/backup";
 import {
   type JoinPrep,
+  backupNow,
   cloudError,
   confirmJoin,
   createNewGroup,
   leaveGroup,
+  listBackupInfos,
   prepareJoin,
+  restoreBackup,
   useCloud,
 } from "../lib/sync/cloudClient";
 import { cloudAvailable } from "../lib/sync/firebase";
@@ -54,6 +58,118 @@ function QrImage({ text }: { text: string }) {
       alt="QR code para entrar no grupo"
       className="rounded-xl bg-white"
     />
+  );
+}
+
+function BackupPanel() {
+  const { confirm, toast } = useFeedback();
+  const [list, setList] = useState<BackupInfo[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const load = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      setList(await listBackupInfos());
+    } catch {
+      setMsg("Não foi possível carregar os backups. Confira a conexão.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveNow = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await backupNow("manual");
+      toast("Backup salvo");
+      if (list) setList(await listBackupInfos());
+    } catch {
+      setMsg("Não foi possível salvar o backup. Confira a conexão.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restore = async (b: BackupInfo) => {
+    const ok = await confirm({
+      title: `Restaurar o backup de ${backupLabel(b)}?`,
+      message:
+        "Jogadores, regras, histórico e configurações do grupo voltam ao que estava nele, para todos. Uma cópia dos dados atuais é salva antes. O sorteio atual não muda.",
+      confirmLabel: "Restaurar",
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await restoreBackup(b);
+      toast("Backup restaurado");
+      setList(await listBackupInfos());
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Não foi possível restaurar.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 border-t border-line pt-4">
+      <p className="text-sm font-semibold text-muted">Backups do grupo</p>
+      <p className="text-xs text-faint">
+        O app guarda uma cópia por dia, por 30 dias, na nuvem do grupo. Dá para restaurar uma data
+        se alguém apagar algo sem querer.
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={saveNow}
+          className="h-11 rounded-xl bg-btn text-sm font-semibold text-accent disabled:opacity-50"
+        >
+          Salvar agora
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={load}
+          className="h-11 rounded-xl bg-btn text-sm font-semibold text-accent disabled:opacity-50"
+        >
+          {list ? "Atualizar lista" : "Ver backups"}
+        </button>
+      </div>
+      {msg && <p className="text-sm text-danger">{msg}</p>}
+      {list &&
+        (list.length === 0 ? (
+          <p className="text-sm text-muted">Ainda não há backups.</p>
+        ) : (
+          <ul className="space-y-2">
+            {list.map((b) => (
+              <li
+                key={b.id}
+                className="flex items-center justify-between gap-2 rounded-xl bg-field px-3 py-2"
+              >
+                <div className="min-w-0 text-sm">
+                  <p className="font-medium">{backupLabel(b)}</p>
+                  <p className="text-xs text-muted">
+                    {b.counts.players} jogadores · {b.counts.history} peladas
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => restore(b)}
+                  className="h-9 shrink-0 rounded-lg bg-btn px-3 text-sm font-semibold text-accent disabled:opacity-50"
+                >
+                  Restaurar
+                </button>
+              </li>
+            ))}
+          </ul>
+        ))}
+    </div>
   );
 }
 
@@ -297,6 +413,8 @@ export function GroupSheet({
                 Compartilhar
               </button>
             </div>
+
+            <BackupPanel />
 
             <Privacy />
 
