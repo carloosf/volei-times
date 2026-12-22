@@ -11,6 +11,7 @@ import {
   teamCountFromSize,
   toMember,
 } from "../lib/drawTeams";
+import { type PairRule, activeRules } from "../lib/rules";
 import { hasResults, roundRobin, standings } from "../lib/schedule";
 import { MAX_TEAM_NAME, TEAM_COLORS, carryMeta, setTeamMeta, teamInfo } from "../lib/teams";
 import { type SavedDraw, copyText, formatForWhatsApp, useStored } from "../lib/utils";
@@ -25,6 +26,7 @@ interface Props {
   view: TeamsView;
   setView: (v: TeamsView) => void;
   live: LiveState;
+  rules: PairRule[];
   players: Player[];
   config: DrawConfig;
   setConfig: (c: DrawConfig) => void;
@@ -41,6 +43,7 @@ export function TeamsTab({
   view,
   setView,
   live,
+  rules,
   players,
   config,
   setConfig,
@@ -73,7 +76,12 @@ export function TeamsTab({
     ) {
       return;
     }
-    const res = drawTeams(players, teamCount);
+    const res = drawTeams(
+      players,
+      teamCount,
+      Math.random,
+      activeRules(rules, new Set(present.map((p) => p.id))),
+    );
     let teams = res.teams.map((t) => t.map(toMember));
     if (jokers) teams = fillWithJokers(teams, jokerTargetSize(config.mode, config.value, teams));
     setDraw({
@@ -102,7 +110,7 @@ export function TeamsTab({
 
   const applyTeams = (teams: SavedDraw["teams"]) => {
     if (!draw) return;
-    setDraw({ ...draw, teams, warnings: checkTeams(teams, players) });
+    setDraw({ ...draw, teams, warnings: checkTeams(teams, players, rules) });
     setSelected(null);
   };
 

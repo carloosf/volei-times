@@ -208,3 +208,59 @@ describe("checkTeams", () => {
     expect(checkTeams([[teams[0][0], teams[1][0]]], players)).toEqual([]);
   });
 });
+
+describe("regras entre jogadores", () => {
+  const group = () => ["A", "B", "C", "D", "E", "F", "G", "H"].map((x) => mk(x));
+
+  it("juntos: os dois sempre caem no mesmo time", () => {
+    const ps = group();
+    const rules = [{ id: "r", a: ps[0].id, b: ps[5].id, type: "together" as const }];
+    for (let i = 0; i < RUNS; i++) {
+      const { teams, warnings } = drawTeams(ps, 4, Math.random, rules);
+      expect(teamOf(teams, ps[0])).toBe(teamOf(teams, ps[5]));
+      expect(warnings).toEqual([]);
+    }
+  });
+
+  it("separados: nunca caem no mesmo time quando é possível", () => {
+    const ps = group();
+    const rules = [
+      { id: "r1", a: ps[0].id, b: ps[1].id, type: "apart" as const },
+      { id: "r2", a: ps[2].id, b: ps[3].id, type: "apart" as const },
+    ];
+    for (let i = 0; i < RUNS; i++) {
+      const { teams, warnings } = drawTeams(ps, 2, Math.random, rules);
+      expect(teamOf(teams, ps[0])).not.toBe(teamOf(teams, ps[1]));
+      expect(teamOf(teams, ps[2])).not.toBe(teamOf(teams, ps[3]));
+      expect(warnings).toEqual([]);
+    }
+  });
+
+  it("avisa quando as regras são impossíveis (separar jogadores que ficam juntos)", () => {
+    const [a, b, ...rest] = group();
+    const rules = [
+      { id: "r1", a: a.id, b: b.id, type: "together" as const },
+      { id: "r2", a: a.id, b: b.id, type: "apart" as const },
+    ];
+    const { warnings } = drawTeams([a, b, ...rest], 2, Math.random, rules);
+    expect(warnings.some((w) => w.includes("separar"))).toBe(true);
+  });
+
+  it("ignora regras com jogador ausente", () => {
+    const [a, b, c] = group();
+    b.present = false;
+    const rules = [{ id: "r", a: a.id, b: b.id, type: "together" as const }];
+    const { teams, warnings } = drawTeams([a, b, c], 2, Math.random, rules);
+    expect(teams.flat()).toHaveLength(2);
+    expect(warnings).toEqual([]);
+  });
+
+  it("buildBlocks une o anfitrião com o 'juntos' em um bloco só", () => {
+    const [a, b, c, d] = group();
+    const guest = mk("Conv", { invitedBy: a.id });
+    const rules = [{ id: "r", a: guest.id, b: c.id, type: "together" as const }];
+    const blocks = buildBlocks([a, b, c, d, guest], rules);
+    const big = blocks.find((bl) => bl.includes(a));
+    expect(big?.map((p) => p.name).sort()).toEqual(["A", "C", "Conv"]);
+  });
+});

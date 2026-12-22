@@ -1,19 +1,22 @@
 import { type FormEvent, useState } from "react";
 import type { Player } from "../lib/drawTeams";
+import { type PairRule, addRule, removeRule } from "../lib/rules";
 import { copyText, formatPlayerList, parseNames, samplePlayers, uid } from "../lib/utils";
 import { useFeedback } from "./feedback";
-import { Icons, SectionTitle, SwitchRow } from "./ui";
+import { Icons, SectionTitle, Segmented, SwitchRow } from "./ui";
 
 interface Props {
   players: Player[];
   setPlayers: (fn: (prev: Player[]) => Player[]) => void;
+  rules: PairRule[];
+  setRules: (fn: (prev: PairRule[]) => PairRule[]) => void;
 }
 
 const field =
   "h-12 w-full rounded-xl bg-field px-3 text-base text-main placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent/60";
 const chip = "h-9 rounded-full bg-accent/10 px-3.5 text-sm font-medium text-accent";
 
-export function PlayersTab({ players, setPlayers }: Props) {
+export function PlayersTab({ players, setPlayers, rules, setRules }: Props) {
   const { toast } = useFeedback();
   const [name, setName] = useState("");
   const [beginner, setBeginner] = useState(false);
@@ -22,6 +25,9 @@ export function PlayersTab({ players, setPlayers }: Props) {
   const [showPaste, setShowPaste] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [copied, setCopied] = useState(false);
+  const [ruleA, setRuleA] = useState("");
+  const [ruleB, setRuleB] = useState("");
+  const [ruleType, setRuleType] = useState<PairRule["type"]>("together");
 
   const guestsOf = (id: string) => players.filter((p) => p.invitedBy === id);
   const nameOf = (id: string | null) => players.find((p) => p.id === id)?.name;
@@ -79,6 +85,21 @@ export function PlayersTab({ players, setPlayers }: Props) {
         : `${p.name} removido`,
       () => setPlayers(() => snapshot),
     );
+  };
+
+  const shownRules = rules.filter((r) => nameOf(r.a) && nameOf(r.b));
+
+  const submitRule = () => {
+    if (!ruleA || !ruleB || ruleA === ruleB) return;
+    setRules((prev) => addRule(prev, { id: uid(), a: ruleA, b: ruleB, type: ruleType }));
+    setRuleA("");
+    setRuleB("");
+  };
+
+  const dropRule = (r: PairRule) => {
+    const snapshot = rules;
+    setRules((prev) => removeRule(prev, r.id));
+    toast("Regra removida", () => setRules(() => snapshot));
   };
 
   const togglePresent = (id: string) =>
@@ -256,6 +277,79 @@ export function PlayersTab({ players, setPlayers }: Props) {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section>
+        <SectionTitle>Regras do sorteio</SectionTitle>
+        <div className="space-y-2.5 rounded-2xl bg-panel p-3">
+          <Segmented
+            value={ruleType}
+            onChange={setRuleType}
+            options={[
+              { value: "together", label: "🤝 Juntos" },
+              { value: "apart", label: "↔️ Separados" },
+            ]}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { v: ruleA, set: setRuleA, label: "Jogador 1", other: ruleB },
+              { v: ruleB, set: setRuleB, label: "Jogador 2", other: ruleA },
+            ].map((f) => (
+              <select
+                key={f.label}
+                aria-label={f.label}
+                className={field}
+                value={f.v}
+                onChange={(e) => f.set(e.target.value)}
+              >
+                <option value="">{f.label}</option>
+                {players
+                  .filter((p) => p.id !== f.other)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={submitRule}
+            disabled={!ruleA || !ruleB}
+            className="h-12 w-full rounded-xl bg-accent text-base font-semibold text-white disabled:opacity-40"
+          >
+            Adicionar regra
+          </button>
+        </div>
+        {shownRules.length > 0 ? (
+          <ul className="mt-2 divide-y divide-line overflow-hidden rounded-2xl bg-item">
+            {shownRules.map((r) => (
+              <li key={r.id} className="flex items-center gap-2 py-1 pl-3 pr-1.5">
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  {r.type === "together" ? "🤝" : "↔️"} {nameOf(r.a)}{" "}
+                  <span className="text-muted">
+                    {r.type === "together" ? "sempre com" : "nunca com"}
+                  </span>{" "}
+                  {nameOf(r.b)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remover regra"
+                  onClick={() => dropRule(r)}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center text-danger"
+                >
+                  {Icons.trash}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-1 pt-2 text-xs text-faint">
+            Ex.: "Juntos" para casal ou dupla entrosada; "Separados" para quem joga muito bem. Valem
+            só para quem está presente.
+          </p>
         )}
       </section>
     </div>

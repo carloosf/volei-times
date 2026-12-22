@@ -8,6 +8,7 @@ import { Icons } from "./components/ui";
 import { setKeepAwake } from "./lib/device";
 import type { Player } from "./lib/drawTeams";
 import { type HistoryEntry, addEntry, makeEntry } from "./lib/history";
+import type { PairRule } from "./lib/rules";
 import { liveMatch } from "./lib/schedule";
 import { type SavedDraw, samplePlayers, uid, useStored } from "./lib/utils";
 
@@ -35,6 +36,7 @@ export default function App() {
     mode: "perTeam",
     value: 4,
   }));
+  const [rules, setRules] = useStored<PairRule[]>("vt.rules", () => []);
   const [draw, setDraw] = useStored<SavedDraw | null>("vt.draw", () => null);
 
   const [scoreMode, setScoreMode] = useStored<boolean>("vt.scoreMode", () => false);
@@ -100,10 +102,11 @@ export default function App() {
 
       <main className="flex-1 overflow-y-auto px-4 pb-6 pt-2">
         {tab === "players" ? (
-          <PlayersTab players={players} setPlayers={setPlayers} />
+          <PlayersTab players={players} setPlayers={setPlayers} rules={rules} setRules={setRules} />
         ) : tab === "teams" ? (
           <TeamsTab
             live={live}
+            rules={rules}
             view={teamsView}
             setView={setTeamsView}
             players={players}
