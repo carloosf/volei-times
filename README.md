@@ -118,12 +118,21 @@ src/
     stats.ts       estatísticas por jogador
     utils.ts       persistência, textos para WhatsApp
     device.ts      vibração, tela ligada, toque longo, compartilhar
+    sync/          camada única de dados (ver abaixo)
   components/   telas e componentes (ui.tsx = base do visual, feedback.tsx = diálogos e avisos)
   index.css     cores dos temas claro e escuro
 assets/         ícone e splash de origem
 scripts/        make-assets.mjs gera os PNGs de assets/
 android/        projeto nativo do Capacitor
 ```
+
+### Camada de dados (`src/lib/sync/`)
+
+As telas não usam `localStorage` direto: leem e gravam pelo hook `useSynced(K.players)` (mesma forma
+do `useState`). `keys.ts` lista todos os dados do app, com o escopo de cada um (`shared` = dado do
+grupo, `device` = preferência do aparelho) e as mesmas chaves `vt.*` de sempre. `store.ts` define
+a interface `DataStore`; hoje a única implementação é o `LocalStore` (tudo no aparelho). Isso
+prepara o app para a sincronização em tempo real sem mexer nas telas.
 
 Para refazer ícone e splash:
 

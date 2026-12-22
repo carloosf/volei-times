@@ -6,18 +6,11 @@ import { PlayersTab } from "./components/PlayersTab";
 import { TeamsTab, type TeamsView } from "./components/TeamsTab";
 import { Icons } from "./components/ui";
 import { setKeepAwake } from "./lib/device";
-import type { Player } from "./lib/drawTeams";
-import { type HistoryEntry, addEntry, makeEntry } from "./lib/history";
-import type { PairRule } from "./lib/rules";
+import { addEntry, makeEntry } from "./lib/history";
 import { liveMatch } from "./lib/schedule";
-import { type SavedDraw, samplePlayers, uid, useStored } from "./lib/utils";
+import { K, useSynced } from "./lib/sync";
+import { type SavedDraw, uid } from "./lib/utils";
 
-export interface DrawConfig {
-  mode: "teams" | "perTeam";
-  value: number;
-}
-
-type Theme = "dark" | "light";
 type Tab = "players" | "teams" | "history";
 
 const TABS: { key: Tab; label: string; icon: ReactNode }[] = [
@@ -29,18 +22,15 @@ const TABS: { key: Tab; label: string; icon: ReactNode }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>("players");
   const [teamsView, setTeamsView] = useState<TeamsView>("draw");
-  const [theme, setTheme] = useStored<Theme>("vt.theme", () => "dark");
-  const [players, setPlayers] = useStored<Player[]>("vt.players", samplePlayers);
-  const [history, setHistory] = useStored<HistoryEntry[]>("vt.history", () => []);
-  const [config, setConfig] = useStored<DrawConfig>("vt.config", () => ({
-    mode: "perTeam",
-    value: 4,
-  }));
-  const [rules, setRules] = useStored<PairRule[]>("vt.rules", () => []);
-  const [draw, setDraw] = useStored<SavedDraw | null>("vt.draw", () => null);
+  const [theme, setTheme] = useSynced(K.theme);
+  const [players, setPlayers] = useSynced(K.players);
+  const [history, setHistory] = useSynced(K.history);
+  const [config, setConfig] = useSynced(K.config);
+  const [rules, setRules] = useSynced(K.rules);
+  const [draw, setDraw] = useSynced(K.draw);
 
-  const [scoreMode, setScoreMode] = useStored<boolean>("vt.scoreMode", () => false);
-  const [target, setTarget] = useStored<number>("vt.target", () => 15);
+  const [scoreMode, setScoreMode] = useSynced(K.scoreMode);
+  const [target, setTarget] = useSynced(K.target);
   const [activeId, setActiveId] = useState<string | null>(null);
   const live: LiveState = { scoreMode, setScoreMode, target, setTarget, activeId, setActiveId };
 
