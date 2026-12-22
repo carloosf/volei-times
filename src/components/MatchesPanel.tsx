@@ -21,6 +21,8 @@ export interface LiveState {
   setActiveId: (id: string | null) => void;
   /** avisa cada ponto lançado pelos botões (alimenta o "desfazer" do teclado) */
   onPoint?: (matchId: string, side: "A" | "B", delta: number) => void;
+  /** abre o placar em tela cheia (só no computador) */
+  openBoard?: () => void;
 }
 
 interface Props {
@@ -104,6 +106,7 @@ export function MatchesPanel({ draw, setDraw, live, embedded = false }: Props) {
           onScore={(side, d) => addPoint(m, side, d)}
           onFinish={() => finish(m)}
           onSwap={() => swapSides(m)}
+          onFullscreen={live.openBoard}
         />
       );
     }
