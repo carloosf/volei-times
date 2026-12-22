@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { shareText } from "../lib/device";
 import {
   type HistoryEntry,
   type MatchPatch,
@@ -34,6 +35,14 @@ export function HistoryTab({ history, setHistory }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const share = async (e: HistoryEntry) => {
+    const r = await shareText(formatHistorySummary(e), "Resumo da pelada");
+    if (r === "copied") {
+      setCopiedId(e.id);
+      setTimeout(() => setCopiedId(null), 2500);
+    }
+  };
 
   const copy = async (e: HistoryEntry) => {
     if (await copyText(formatHistorySummary(e))) {
@@ -192,15 +201,22 @@ export function HistoryTab({ history, setHistory }: Props) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => copy(e)}
+                        onClick={() => share(e)}
                         className="h-12 rounded-xl bg-ok font-semibold text-white"
                       >
-                        {copiedId === e.id ? "✅ Copiado!" : "📲 Copiar resumo"}
+                        📲 Compartilhar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copy(e)}
+                        className="h-12 rounded-xl bg-btn font-semibold text-accent"
+                      >
+                        {copiedId === e.id ? "✅ Copiado!" : "📋 Copiar resumo"}
                       </button>
                       <button
                         type="button"
                         onClick={() => remove(e)}
-                        className="h-12 rounded-xl bg-danger/15 font-semibold text-danger"
+                        className="col-span-2 h-12 rounded-xl bg-danger/15 font-semibold text-danger"
                       >
                         🗑️ Excluir
                       </button>

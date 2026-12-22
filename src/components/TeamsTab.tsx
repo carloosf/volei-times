@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { DrawConfig } from "../App";
+import { shareText } from "../lib/device";
 import {
   type MemberRef,
   type Player,
@@ -124,6 +125,15 @@ export function TeamsTab({
 
   const moveSelectedTo = (team: number) => {
     if (draw && selected) applyTeams(moveMember(draw.teams, selected, team));
+  };
+
+  const share = async () => {
+    if (!draw) return;
+    const r = await shareText(formatForWhatsApp(draw), "Times da pelada");
+    if (r === "copied") {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    }
   };
 
   const copy = async () => {
@@ -407,13 +417,22 @@ export function TeamsTab({
                   ))}
                 </div>
               </section>
-              <button
-                type="button"
-                onClick={copy}
-                className="h-12 w-full rounded-2xl bg-ok text-base font-semibold text-white"
-              >
-                {copied ? "Copiado ✓" : "Copiar para WhatsApp"}
-              </button>
+              <div className="grid grid-cols-[2fr_1fr] gap-2">
+                <button
+                  type="button"
+                  onClick={share}
+                  className="h-12 rounded-2xl bg-ok text-base font-semibold text-white"
+                >
+                  📲 Compartilhar
+                </button>
+                <button
+                  type="button"
+                  onClick={copy}
+                  className="h-12 rounded-2xl bg-btn text-base font-semibold text-accent"
+                >
+                  {copied ? "Copiado ✓" : "Copiar"}
+                </button>
+              </div>
               {finishBtn}
             </>
           )}

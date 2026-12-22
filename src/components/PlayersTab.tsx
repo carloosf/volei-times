@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { shareText } from "../lib/device";
 import type { Player } from "../lib/drawTeams";
 import { type PairRule, addRule, removeRule } from "../lib/rules";
 import { copyText, formatPlayerList, parseNames, samplePlayers, uid } from "../lib/utils";
@@ -136,6 +137,11 @@ export function PlayersTab({ players, setPlayers, rules, setRules }: Props) {
     if (snapshot.length) toast("Lista substituída pelo exemplo", () => setPlayers(() => snapshot));
   };
 
+  const shareList = async () => {
+    const r = await shareText(formatPlayerList(players), "Lista da pelada");
+    if (r === "copied") toast("Lista copiada");
+  };
+
   const copyList = async () => {
     const ok = await copyText(formatPlayerList(players));
     setCopied(ok);
@@ -192,6 +198,9 @@ export function PlayersTab({ players, setPlayers, rules, setRules }: Props) {
       </section>
 
       <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={shareList} className={chip}>
+          Compartilhar lista
+        </button>
         <button type="button" onClick={copyList} className={chip}>
           {copied ? "Copiado ✓" : "Copiar lista"}
         </button>
