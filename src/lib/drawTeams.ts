@@ -168,3 +168,58 @@ export function jokerTargetSize(
 export function teamCountFromSize(presentCount: number, perTeam: number): number {
   return Math.max(1, Math.ceil(presentCount / Math.max(1, perTeam)));
 }
+
+/** Posição de um integrante dentro dos times. */
+export interface MemberRef {
+  team: number;
+  index: number;
+}
+
+/**
+ * Move o integrante `from` para o time `toTeam`. Se `swapWith` for dado, troca de lugar com
+ * aquele integrante (os dois times mantêm o tamanho). Não altera o original.
+ */
+export function moveMember(
+  teams: readonly TeamMember[][],
+  from: MemberRef,
+  toTeam: number,
+  swapWith?: MemberRef,
+): TeamMember[][] {
+  const out = teams.map((t) => [...t]);
+  const member = out[from.team]?.[from.index];
+  if (!member || !out[toTeam]) return out;
+  if (swapWith) {
+    const other = out[swapWith.team]?.[swapWith.index];
+    if (!other) return out;
+    out[from.team][from.index] = other;
+    out[swapWith.team][swapWith.index] = member;
+    return out;
+  }
+  if (from.team === toTeam) return out;
+  out[from.team].splice(from.index, 1);
+  out[toTeam].push(member);
+  return out;
+}
+
+/** Avisos sobre convidados separados do anfitrião e iniciantes juntos, para times já montados. */
+export function checkTeams(teams: readonly TeamMember[][], players: readonly Player[]): string[] {
+  const warnings: string[] = [];
+  const teamOf = new Map<string, number>();
+  teams.forEach((t, i) => {
+    for (const m of t) teamOf.set(m.id, i);
+  });
+  const nameById = new Map(players.map((p) => [p.id, p.name]));
+  for (const p of players) {
+    if (!p.invitedBy) continue;
+    const a = teamOf.get(p.id);
+    const b = teamOf.get(p.invitedBy);
+    if (a !== undefined && b !== undefined && a !== b) {
+      warnings.push(`${p.name} está em outro time que ${nameById.get(p.invitedBy)} (anfitrião).`);
+    }
+  }
+  teams.forEach((t, i) => {
+    const n = t.filter((m) => m.isBeginner && !m.joker).length;
+    if (n > 1) warnings.push(`Time ${i + 1} tem ${n} iniciantes.`);
+  });
+  return warnings;
+}

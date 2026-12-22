@@ -1,10 +1,13 @@
 import { useState } from "react";
 import type { DrawConfig } from "../App";
 import {
+  type MemberRef,
   type Player,
+  checkTeams,
   drawTeams,
   fillWithJokers,
   jokerTargetSize,
+  moveMember,
   teamCountFromSize,
   toMember,
 } from "../lib/drawTeams";
@@ -48,6 +51,8 @@ export function TeamsTab({
   const { confirm } = useFeedback();
   const [copied, setCopied] = useState(false);
   const [editingTeam, setEditingTeam] = useState<number | null>(null);
+  const [adjusting, setAdjusting] = useState(false);
+  const [selected, setSelected] = useState<MemberRef | null>(null);
   const [jokers, setJokers] = useStored<boolean>("vt.jokers", () => true);
   const present = players.filter((p) => p.present);
   const teamCount =
@@ -78,6 +83,8 @@ export function TeamsTab({
       meta: carryMeta(draw?.meta, teams.length),
     });
     setEditingTeam(null);
+    setAdjusting(false);
+    setSelected(null);
     setCopied(false);
   };
 
@@ -91,6 +98,24 @@ export function TeamsTab({
       confirmLabel: "Encerrar",
     });
     if (ok) onFinish(draw);
+  };
+
+  const applyTeams = (teams: SavedDraw["teams"]) => {
+    if (!draw) return;
+    setDraw({ ...draw, teams, warnings: checkTeams(teams, players) });
+    setSelected(null);
+  };
+
+  const pickMember = (ref: MemberRef) => {
+    if (!draw) return;
+    if (!selected) return setSelected(ref);
+    if (selected.team === ref.team && selected.index === ref.index) return setSelected(null);
+    if (selected.team === ref.team) return setSelected(ref);
+    applyTeams(moveMember(draw.teams, selected, ref.team, ref));
+  };
+
+  const moveSelectedTo = (team: number) => {
+    if (draw && selected) applyTeams(moveMember(draw.teams, selected, team));
   };
 
   const copy = async () => {
@@ -239,7 +264,26 @@ export function TeamsTab({
           {draw && (
             <>
               <section>
-                <SectionTitle>Times</SectionTitle>
+                <div className="flex items-end justify-between">
+                  <SectionTitle>Times</SectionTitle>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdjusting(!adjusting);
+                      setSelected(null);
+                    }}
+                    className={`mb-1.5 h-8 rounded-full px-3 text-sm font-medium ${
+                      adjusting ? "bg-accent text-white" : "bg-accent/10 text-accent"
+                    }`}
+                  >
+                    {adjusting ? "Concluir ajuste" : "Ajustar times"}
+                  </button>
+                </div>
+                {adjusting && (
+                  <p className="pb-2 text-xs text-muted">
+                    Toque num jogador e depois em outro jogador (troca) ou em "Mover para cá".
+                  </p>
+                )}
                 <div className="grid gap-3">
                   {draw.teams.map((team, i) => (
                     <div
@@ -311,16 +355,46 @@ export function TeamsTab({
                         </div>
                       )}
                       <ul className="divide-y divide-line">
-                        {team.map((p) => (
-                          <li
-                            key={p.id}
-                            className={`px-3 py-2 text-base ${p.joker ? "text-muted" : ""}`}
-                          >
-                            {p.joker && "🃏 "}
-                            {p.name} {p.isBeginner && "🔰"}
-                          </li>
-                        ))}
+                        {team.map((p, idx) => {
+                          const isSel = selected?.team === i && selected.index === idx;
+                          const label = (
+                            <>
+                              {p.joker && "🃏 "}
+                              {p.name} {p.isBeginner && "🔰"}
+                            </>
+                          );
+                          return (
+                            <li key={p.id} className={p.joker ? "text-muted" : ""}>
+                              {adjusting ? (
+                                <button
+                                  type="button"
+                                  aria-pressed={isSel}
+                                  onClick={() => pickMember({ team: i, index: idx })}
+                                  className={`flex w-full items-center justify-between px-3 py-2.5 text-left text-base ${
+                                    isSel ? "bg-accent/15 font-semibold text-accent" : ""
+                                  }`}
+                                >
+                                  <span>{label}</span>
+                                  <span className="text-xs text-faint">
+                                    {isSel ? "selecionado" : "⇄"}
+                                  </span>
+                                </button>
+                              ) : (
+                                <div className="px-3 py-2 text-base">{label}</div>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
+                      {adjusting && selected && selected.team !== i && (
+                        <button
+                          type="button"
+                          onClick={() => moveSelectedTo(i)}
+                          className="h-11 w-full border-t border-line text-sm font-semibold text-accent"
+                        >
+                          Mover {draw.teams[selected.team]?.[selected.index]?.name} para cá
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
