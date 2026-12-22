@@ -1,45 +1,41 @@
-import { useEffect, useState } from "react";
-import { setKeepAwake } from "../lib/device";
-import { type Match, cyclesGenerated, roundRobin } from "../lib/schedule";
+import { type Match, cyclesGenerated, liveMatch, roundRobin } from "../lib/schedule";
 import { teamInfo } from "../lib/teams";
-import { type SavedDraw, useStored } from "../lib/utils";
+import type { SavedDraw } from "../lib/utils";
 import { LiveScore } from "./LiveScore";
 import { useFeedback } from "./feedback";
 import { SectionTitle, SwitchRow, TeamDot } from "./ui";
 
+/** Estado do placar ao vivo, mantido no App para a barra "em andamento" funcionar em qualquer aba. */
+export interface LiveState {
+  scoreMode: boolean;
+  setScoreMode: (v: boolean) => void;
+  target: number;
+  setTarget: (v: number) => void;
+  activeId: string | null;
+  setActiveId: (id: string | null) => void;
+}
+
 interface Props {
   draw: SavedDraw;
   setDraw: (d: SavedDraw) => void;
+  live: LiveState;
 }
 
 const TARGETS = [10, 12, 15];
 
-export function MatchesPanel({ draw, setDraw }: Props) {
+export function MatchesPanel({ draw, setDraw, live }: Props) {
+  const { scoreMode, setScoreMode, target, setTarget, activeId, setActiveId } = live;
   const { toast } = useFeedback();
-  const [scoreMode, setScoreMode] = useStored<boolean>("vt.scoreMode", () => false);
-  const [target, setTarget] = useStored<number>("vt.target", () => 15);
-  const [activeId, setActiveId] = useState<string | null>(null);
 
   const n = draw.teams.length;
   const matches = draw.matches ?? [];
-  const hasPending = matches.some((m) => m.winner === null);
-
-  // tela acesa enquanto o modo placar está ligado e há jogo em andamento;
-  // libera ao desligar o modo ou ao sair da aba (o painel é desmontado)
-  const keepAwake = scoreMode && n >= 2 && hasPending;
-  useEffect(() => {
-    if (!keepAwake) return;
-    setKeepAwake(true);
-    return () => {
-      setKeepAwake(false);
-    };
-  }, [keepAwake]);
 
   if (n < 2) return null;
 
+  const hasPending = matches.some((m) => m.winner === null);
   const allDone = matches.length > 0 && !hasPending;
   const nextId = matches.find((m) => m.winner === null)?.id;
-  const liveId = matches.some((m) => m.id === activeId && m.winner === null) ? activeId : nextId;
+  const liveId = liveMatch(matches, activeId)?.id;
 
   const update = (id: string, patch: Partial<Match>) =>
     setDraw({ ...draw, matches: matches.map((m) => (m.id === id ? { ...m, ...patch } : m)) });

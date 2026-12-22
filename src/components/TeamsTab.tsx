@@ -11,7 +11,7 @@ import {
 import { hasResults, roundRobin, standings } from "../lib/schedule";
 import { MAX_TEAM_NAME, TEAM_COLORS, carryMeta, setTeamMeta, teamInfo } from "../lib/teams";
 import { type SavedDraw, copyText, formatForWhatsApp, useStored } from "../lib/utils";
-import { MatchesPanel } from "./MatchesPanel";
+import { type LiveState, MatchesPanel } from "./MatchesPanel";
 import { RankingTable } from "./RankingTable";
 import { useFeedback } from "./feedback";
 import { Icons, SectionTitle, Segmented, SwitchRow, TeamDot } from "./ui";
@@ -21,6 +21,7 @@ export type TeamsView = "draw" | "games" | "ranking";
 interface Props {
   view: TeamsView;
   setView: (v: TeamsView) => void;
+  live: LiveState;
   players: Player[];
   config: DrawConfig;
   setConfig: (c: DrawConfig) => void;
@@ -36,6 +37,7 @@ const bigBtn =
 export function TeamsTab({
   view,
   setView,
+  live,
   players,
   config,
   setConfig,
@@ -149,7 +151,7 @@ export function TeamsTab({
         />
       )}
       {draw && view === "games" ? (
-        <MatchesPanel draw={draw} setDraw={setDraw} />
+        <MatchesPanel draw={draw} setDraw={setDraw} live={live} />
       ) : draw && view === "ranking" ? (
         rankingView
       ) : (

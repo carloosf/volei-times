@@ -26,6 +26,15 @@ export function isSetWon(scoreA: number, scoreB: number, target: number): boolea
   return Math.max(scoreA, scoreB) >= target;
 }
 
+/**
+ * Jogo "ao vivo": o escolhido (se ainda estiver em aberto) ou o próximo pendente.
+ * Retorna undefined quando todos os jogos terminaram.
+ */
+export function liveMatch(matches: readonly Match[], activeId: string | null): Match | undefined {
+  const pending = matches.filter((m) => m.winner === null);
+  return pending.find((m) => m.id === activeId) ?? pending[0];
+}
+
 /** Já há algum vencedor ou placar lançado? */
 export function hasResults(matches: readonly Match[]): boolean {
   return matches.some((m) => m.winner !== null || (m.scoreA ?? 0) > 0 || (m.scoreB ?? 0) > 0);

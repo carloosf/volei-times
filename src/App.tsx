@@ -1,10 +1,14 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { HistoryTab } from "./components/HistoryTab";
+import { LiveBar } from "./components/LiveBar";
+import type { LiveState } from "./components/MatchesPanel";
 import { PlayersTab } from "./components/PlayersTab";
 import { TeamsTab, type TeamsView } from "./components/TeamsTab";
 import { Icons } from "./components/ui";
+import { setKeepAwake } from "./lib/device";
 import type { Player } from "./lib/drawTeams";
 import { type HistoryEntry, addEntry, makeEntry } from "./lib/history";
+import { liveMatch } from "./lib/schedule";
 import { type SavedDraw, samplePlayers, uid, useStored } from "./lib/utils";
 
 export interface DrawConfig {
@@ -32,6 +36,31 @@ export default function App() {
     value: 4,
   }));
   const [draw, setDraw] = useStored<SavedDraw | null>("vt.draw", () => null);
+
+  const [scoreMode, setScoreMode] = useStored<boolean>("vt.scoreMode", () => false);
+  const [target, setTarget] = useStored<number>("vt.target", () => 15);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const live: LiveState = { scoreMode, setScoreMode, target, setTarget, activeId, setActiveId };
+
+  const liveM =
+    draw && draw.teams.length >= 2 ? liveMatch(draw.matches ?? [], activeId) : undefined;
+  const onGames = tab === "teams" && teamsView === "games";
+  // a barra aparece quando há um jogo com pontos (ou aberto à mão) e o placar não está na tela
+  const liveInProgress =
+    scoreMode &&
+    liveM !== undefined &&
+    ((liveM.scoreA ?? 0) + (liveM.scoreB ?? 0) > 0 || activeId === liveM.id);
+  const showLiveBar = liveInProgress && !onGames;
+
+  // tela acesa enquanto há jogo em andamento com o modo placar ligado
+  const keepAwake = scoreMode && liveM !== undefined && (onGames || liveInProgress);
+  useEffect(() => {
+    if (!keepAwake) return;
+    setKeepAwake(true);
+    return () => {
+      setKeepAwake(false);
+    };
+  }, [keepAwake]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -74,6 +103,7 @@ export default function App() {
           <PlayersTab players={players} setPlayers={setPlayers} />
         ) : tab === "teams" ? (
           <TeamsTab
+            live={live}
             view={teamsView}
             setView={setTeamsView}
             players={players}
@@ -87,6 +117,17 @@ export default function App() {
           <HistoryTab history={history} setHistory={setHistory} />
         )}
       </main>
+
+      {showLiveBar && liveM && (
+        <LiveBar
+          match={liveM}
+          meta={draw?.meta}
+          onOpen={() => {
+            setTab("teams");
+            setTeamsView("games");
+          }}
+        />
+      )}
 
       <nav className="grid grid-cols-3 border-t border-line bg-nav pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl">
         {TABS.map((t) => (
