@@ -27,11 +27,13 @@ interface Props {
   draw: SavedDraw;
   setDraw: (d: SavedDraw) => void;
   live: LiveState;
+  /** dentro da mesa de jogo (tela larga): sem largura máxima e com o jogo ao vivo fixo no topo */
+  embedded?: boolean;
 }
 
 const TARGETS = [10, 12, 15];
 
-export function MatchesPanel({ draw, setDraw, live }: Props) {
+export function MatchesPanel({ draw, setDraw, live, embedded = false }: Props) {
   const { scoreMode, setScoreMode, target, setTarget, activeId, setActiveId } = live;
   const { toast, confirm } = useFeedback();
 
@@ -86,6 +88,9 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
   };
 
   const rounds = [...new Set(matches.map((m) => m.round))];
+  // na mesa de jogo, o jogo em andamento fica fixo no topo da coluna
+  const pinned =
+    embedded && scoreMode ? matches.find((m) => m.winner === null && m.id === liveId) : undefined;
   const customTarget = TARGETS.includes(target) ? "" : String(target);
 
   const renderMatch = (m: Match) => {
@@ -163,7 +168,7 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
   };
 
   return (
-    <div className="space-y-4 md:mx-auto md:max-w-2xl">
+    <div className={embedded ? "space-y-4" : "space-y-4 md:mx-auto md:max-w-2xl"}>
       <section className="space-y-3">
         <SectionTitle>Jogos</SectionTitle>
         <div className="rounded-2xl bg-panel p-1.5">
@@ -204,14 +209,20 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
           </div>
         )}
 
-        {rounds.map((round) => (
-          <div key={round} className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
-              Rodada {round}
-            </h3>
-            {matches.filter((m) => m.round === round).map(renderMatch)}
-          </div>
-        ))}
+        {pinned && renderMatch(pinned)}
+
+        {rounds.map((round) => {
+          const list = matches.filter((m) => m.round === round && m.id !== pinned?.id);
+          if (list.length === 0) return null;
+          return (
+            <div key={round} className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                Rodada {round}
+              </h3>
+              {list.map(renderMatch)}
+            </div>
+          );
+        })}
 
         {!scoreMode && (
           <p className="text-center text-xs text-faint">
