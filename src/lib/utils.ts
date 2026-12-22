@@ -1,30 +1,8 @@
-import { useEffect, useState } from "react";
 import type { Player, TeamMember } from "./drawTeams";
 import type { Match } from "./schedule";
 import { type TeamMeta, teamName } from "./teams";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-
-/** useState persistido em localStorage. */
-export function useStored<T>(key: string, initial: () => T) {
-  const [value, setValue] = useState<T>(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw !== null) return JSON.parse(raw) as T;
-    } catch {
-      /* ignora dados corrompidos */
-    }
-    return initial();
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      /* storage cheio/indisponível */
-    }
-  }, [key, value]);
-  return [value, setValue] as const;
-}
 
 /** Aceita uma lista com um nome por linha; remove marcadores ("1.", "-", "•") e duplicados. */
 export function parseNames(text: string, existing: readonly string[] = []): string[] {
@@ -69,6 +47,8 @@ export function samplePlayers(): Player[] {
 }
 
 export interface SavedDraw {
+  /** identifica este sorteio (liga os eventos do placar a ele) */
+  drawId?: string;
   teams: TeamMember[][];
   warnings: string[];
   /** jogos e resultados do sorteio atual (todos contra todos) */

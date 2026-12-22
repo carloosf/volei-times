@@ -11,7 +11,8 @@
     "lint": "biome check src",
     "format": "biome check --write src",
     "cap:sync": "npm run build && cap sync android",
-    "cap:open": "cap open android"
+    "cap:open": "cap open android",
+    "test:emulator": "npx -y firebase-tools@13 emulators:exec --only firestore --project demo-vt \"vitest run --config vitest.emulator.config.ts\""
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^5.0.1",
@@ -19,6 +20,9 @@
     "@capacitor/core": "^6.1.2",
     "@capacitor/haptics": "^6.0.3",
     "@capacitor/share": "^6.0.4",
+    "firebase": "^11.10.0",
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -26,6 +30,8 @@
     "@biomejs/biome": "^1.9.4",
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^6.1.2",
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",

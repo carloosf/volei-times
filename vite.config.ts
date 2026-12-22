@@ -1,8 +1,9 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
   base: "./",
-  test: { environment: "node" },
+  // os testes `*.emu.test.ts` precisam do emulador do Firestore: `npm run test:emulator`
+  test: { environment: "node", exclude: [...configDefaults.exclude, "**/*.emu.test.ts"] },
 });

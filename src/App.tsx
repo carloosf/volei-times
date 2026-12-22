@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { CloudBadge } from "./components/CloudBadge";
+import { GroupSheet } from "./components/GroupSheet";
 import { HistoryTab } from "./components/HistoryTab";
 import { LiveBar } from "./components/LiveBar";
 import type { LiveState } from "./components/MatchesPanel";
@@ -6,18 +8,13 @@ import { PlayersTab } from "./components/PlayersTab";
 import { TeamsTab, type TeamsView } from "./components/TeamsTab";
 import { Icons } from "./components/ui";
 import { setKeepAwake } from "./lib/device";
-import type { Player } from "./lib/drawTeams";
-import { type HistoryEntry, addEntry, makeEntry } from "./lib/history";
-import type { PairRule } from "./lib/rules";
+import { addEntry, makeEntry } from "./lib/history";
 import { liveMatch } from "./lib/schedule";
-import { type SavedDraw, samplePlayers, uid, useStored } from "./lib/utils";
+import { K, useSynced } from "./lib/sync";
+import { getCloudState } from "./lib/sync/cloudClient";
+import { parseJoinInput } from "./lib/sync/group";
+import { type SavedDraw, uid } from "./lib/utils";
 
-export interface DrawConfig {
-  mode: "teams" | "perTeam";
-  value: number;
-}
-
-type Theme = "dark" | "light";
 type Tab = "players" | "teams" | "history";
 
 const TABS: { key: Tab; label: string; icon: ReactNode }[] = [
@@ -29,18 +26,28 @@ const TABS: { key: Tab; label: string; icon: ReactNode }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>("players");
   const [teamsView, setTeamsView] = useState<TeamsView>("draw");
-  const [theme, setTheme] = useStored<Theme>("vt.theme", () => "dark");
-  const [players, setPlayers] = useStored<Player[]>("vt.players", samplePlayers);
-  const [history, setHistory] = useStored<HistoryEntry[]>("vt.history", () => []);
-  const [config, setConfig] = useStored<DrawConfig>("vt.config", () => ({
-    mode: "perTeam",
-    value: 4,
-  }));
-  const [rules, setRules] = useStored<PairRule[]>("vt.rules", () => []);
-  const [draw, setDraw] = useStored<SavedDraw | null>("vt.draw", () => null);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
 
-  const [scoreMode, setScoreMode] = useStored<boolean>("vt.scoreMode", () => false);
-  const [target, setTarget] = useStored<number>("vt.target", () => 15);
+  // link de convite (…/#grupo=CÓDIGO): abre a tela do grupo já com o código preenchido
+  useEffect(() => {
+    const code = parseJoinInput(window.location.hash);
+    if (!code) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (getCloudState().group.code !== code) {
+      setInviteCode(code);
+      setGroupOpen(true);
+    }
+  }, []);
+  const [theme, setTheme] = useSynced(K.theme);
+  const [players, setPlayers] = useSynced(K.players);
+  const [history, setHistory] = useSynced(K.history);
+  const [config, setConfig] = useSynced(K.config);
+  const [rules, setRules] = useSynced(K.rules);
+  const [draw, setDraw] = useSynced(K.draw);
+
+  const [scoreMode, setScoreMode] = useSynced(K.scoreMode);
+  const [target, setTarget] = useSynced(K.target);
   const [activeId, setActiveId] = useState<string | null>(null);
   const live: LiveState = { scoreMode, setScoreMode, target, setTarget, activeId, setActiveId };
 
@@ -90,14 +97,17 @@ export default function App() {
             {presentCount} presente{presentCount === 1 ? "" : "s"} de {players.length}
           </p>
         </div>
-        <button
-          type="button"
-          aria-label="Alternar tema claro/escuro"
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          className="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-btn text-accent"
-        >
-          {theme === "dark" ? Icons.sun : Icons.moon}
-        </button>
+        <div className="flex items-center gap-2">
+          <CloudBadge onOpen={() => setGroupOpen(true)} />
+          <button
+            type="button"
+            aria-label="Alternar tema claro/escuro"
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            className="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-btn text-accent"
+          >
+            {theme === "dark" ? Icons.sun : Icons.moon}
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 overflow-y-auto px-4 pb-6 md:col-start-2 md:row-start-2 md:px-6">
@@ -158,6 +168,16 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      {groupOpen && (
+        <GroupSheet
+          initialCode={inviteCode}
+          onClose={() => {
+            setGroupOpen(false);
+            setInviteCode(null);
+          }}
+        />
+      )}
     </div>
   );
 }

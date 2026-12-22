@@ -1,5 +1,11 @@
 import { type PairRule, activeRules, pairKey } from "./rules";
 
+/** Configuração do sorteio: por quantidade de times ou por jogadores por time. */
+export interface DrawConfig {
+  mode: "teams" | "perTeam";
+  value: number;
+}
+
 export interface Player {
   id: string;
   name: string;

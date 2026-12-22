@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { DrawConfig } from "../App";
 import { shareText } from "../lib/device";
 import {
+  type DrawConfig,
   type MemberRef,
   type Player,
   checkTeams,
@@ -14,8 +14,9 @@ import {
 } from "../lib/drawTeams";
 import { type PairRule, activeRules } from "../lib/rules";
 import { hasResults, roundRobin, standings } from "../lib/schedule";
+import { K, useSynced } from "../lib/sync";
 import { MAX_TEAM_NAME, TEAM_COLORS, carryMeta, setTeamMeta, teamInfo } from "../lib/teams";
-import { type SavedDraw, copyText, formatForWhatsApp, useStored } from "../lib/utils";
+import { type SavedDraw, copyText, formatForWhatsApp } from "../lib/utils";
 import { type LiveState, MatchesPanel } from "./MatchesPanel";
 import { RankingTable } from "./RankingTable";
 import { useFeedback } from "./feedback";
@@ -57,7 +58,7 @@ export function TeamsTab({
   const [editingTeam, setEditingTeam] = useState<number | null>(null);
   const [adjusting, setAdjusting] = useState(false);
   const [selected, setSelected] = useState<MemberRef | null>(null);
-  const [jokers, setJokers] = useStored<boolean>("vt.jokers", () => true);
+  const [jokers, setJokers] = useSynced(K.jokers);
   const present = players.filter((p) => p.present);
   const teamCount =
     config.mode === "teams"

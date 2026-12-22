@@ -118,12 +118,21 @@ src/
     stats.ts       estatísticas por jogador
     utils.ts       persistência, textos para WhatsApp
     device.ts      vibração, tela ligada, toque longo, compartilhar
+    sync/          camada única de dados (ver abaixo)
   components/   telas e componentes (ui.tsx = base do visual, feedback.tsx = diálogos e avisos)
   index.css     cores dos temas claro e escuro
 assets/         ícone e splash de origem
 scripts/        make-assets.mjs gera os PNGs de assets/
 android/        projeto nativo do Capacitor
 ```
+
+### Camada de dados (`src/lib/sync/`)
+
+As telas não usam `localStorage` direto: leem e gravam pelo hook `useSynced(K.players)` (mesma forma
+do `useState`). `keys.ts` lista todos os dados do app, com o escopo de cada um (`shared` = dado do
+grupo, `device` = preferência do aparelho) e as mesmas chaves `vt.*` de sempre. `store.ts` define
+a interface `DataStore`; hoje a única implementação é o `LocalStore` (tudo no aparelho). Isso
+prepara o app para a sincronização em tempo real sem mexer nas telas.
 
 Para refazer ícone e splash:
 
@@ -147,3 +156,43 @@ systemProp.javax.net.ssl.trustStorePassword=changeit
 **`invalid source release: 21`:** algum plugin do Capacitor foi atualizado para uma versão do
 Capacitor 7 ou mais novo. Este projeto usa o Capacitor 6 (ex.:
 `@capacitor-community/keep-awake@5`).
+
+## Sincronização em tempo real (grupo)
+
+O app pode sincronizar os dados do grupo pela nuvem (Firebase/Firestore, plano gratuito). É opcional: sem grupo, tudo continua só neste aparelho.
+
+- **Grupo:** o botão com a bolinha de conexão (no topo) abre a tela do grupo. Um aparelho cria o grupo, e os outros entram com o **código** (ou o link/QR). Não há contas: quem tem o código lê e edita tudo.
+- **Entrar:** digitando/colando o código ou o link, ou lendo o QR com a câmera (dentro do app, em "Ler QR", ou com a câmera do celular, que abre o link da versão web).
+- **Primeira sincronização:** se o aparelho já tinha jogadores e o grupo também, o app mostra a regra antes de aplicar: jogadores com o mesmo nome (sem diferenciar maiúsculas, acentos e espaços) viram um só, valendo o cadastro do grupo; os novos e as regras novas são adicionados; sorteio e configurações do grupo valem. Antes de juntar, uma cópia fica em `vt.backup.premigration` (`src/lib/sync/migration.ts`).
+- **Compartilhado:** jogadores (inclusive presença), regras juntos/separados, sorteio atual, placar, configurações do sorteio e o histórico (as estatísticas por jogador são calculadas dele, então valem para todo o grupo). Preferências pessoais (tema, modo placar, meta de pontos) ficam em cada aparelho.
+- **Offline primeiro:** o `localStorage` continua sendo o cache. Sem sinal o app funciona e as mudanças sobem quando a conexão volta.
+- **Placar por eventos:** cada ponto é um evento, então dois toques ao mesmo tempo em celulares diferentes somam (`src/lib/sync/matchEvents.ts`).
+- **Privacidade:** com um grupo, nomes, times e resultados ficam num servidor do Google. O código vai no endereço depois do `#`, que o navegador não envia a servidor nenhum.
+
+### Backups
+
+O primeiro aparelho que abrir o app no dia, já online e sincronizado, grava um backup (`backups/dia-AAAA-MM-DD`) com jogadores, regras, histórico e configurações. As regras do Firestore (`firestore.rules`) não deixam alterar um backup e só deixam apagar os que têm mais de 30 dias, então o app apaga os vencidos sozinho. Na tela do grupo dá para **salvar um backup agora**, **ver a lista** e **restaurar uma data**: antes de restaurar o app tira uma foto dos dados atuais ("antes de restaurar"), e a restauração passa pelo caminho normal de sincronização, então todos os aparelhos recebem. O sorteio atual não faz parte do backup.
+
+Limite: o backup mora no mesmo projeto Firebase dos dados. Ele protege de erros de uso (apagar, editar errado), não da perda do projeto inteiro; para isso existe o **backup manual em arquivo**.
+
+**Exportar e importar (JSON):** na mesma tela (botão com a bolinha de conexão, no topo; funciona também sem grupo) há "Exportar" (baixa `pelada-volei-backup-AAAA-MM-DD.json` na web; no Android abre o menu de compartilhar) e "Importar arquivo" (ou colar o texto). O arquivo é conferido antes (itens inválidos são descartados e contados), a importação pede confirmação e tem "Desfazer". Se o aparelho está num grupo, a importação vale para todos (passa pelo caminho normal de sincronização). O sorteio atual não entra no backup (`src/lib/backupFile.ts`).
+
+### Configuração (nada de segredos no repositório)
+
+As chaves do Firebase vêm de variáveis `VITE_FIREBASE_*` (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`). Elas só identificam o projeto; a proteção está em `firestore.rules`.
+
+| Onde | De onde vêm |
+|---|---|
+| `npm run dev` | `.env.development.local` (projeto de **testes**, fora do git) |
+| `npm run build` local / APK | `.env.production.local` (projeto de **produção**, fora do git) |
+| GitHub Pages | variáveis do repositório (Settings > Secrets and variables > Actions > Variables) |
+
+Regras do Firestore: `firebase deploy --only firestore --project <dev|prod>` (projetos em `.firebaserc`).
+
+### Testes com o emulador
+
+`npm test` roda só a lógica pura. Os testes das regras de segurança e da sincronização entre aparelhos usam o emulador do Firestore (precisa de Java):
+
+```bash
+npm run test:emulator
+```
