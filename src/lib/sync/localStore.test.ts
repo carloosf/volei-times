@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { K } from "./keys";
 import { LocalStore, MemoryStorage, type StorageLike } from "./localStore";
 import { storeKey } from "./store";
 
@@ -96,6 +97,47 @@ describe("LocalStore", () => {
   it("status é 'local' e a inscrição de status é inofensiva", () => {
     const s = new LocalStore(new MemoryStorage());
     expect(s.status()).toBe("local");
-    expect(() => s.subscribeStatus()()).not.toThrow();
+    expect(() => s.subscribeStatus(() => {})()).not.toThrow();
+  });
+
+  it("addWriteHook avisa das gravações do usuário (valor anterior e novo), mas não das remotas", () => {
+    const s = new LocalStore(new MemoryStorage());
+    const seen: unknown[][] = [];
+    const off = s.addWriteHook((key, prev, next) => seen.push([key, prev, next]));
+    s.write(K.target, 21);
+    s.update(K.target, (n) => n + 1);
+    s.writeRemote(K.target.key, 99); // vindo da nuvem: sem aviso
+    expect(seen).toEqual([
+      ["vt.target", 15, 21],
+      ["vt.target", 21, 22],
+    ]);
+    expect(s.read(K.target)).toBe(99);
+    off();
+    s.write(K.target, 1);
+    expect(seen).toHaveLength(2);
+  });
+
+  it("writeRemote atualiza as telas e persiste", () => {
+    const mem = new MemoryStorage();
+    const s = new LocalStore(mem);
+    let calls = 0;
+    s.subscribe(K.target.key, () => calls++);
+    s.writeRemote(K.target.key, 30);
+    expect(calls).toBe(1);
+    expect(mem.getItem(K.target.key)).toBe("30");
+  });
+
+  it("setStatus muda o estado e avisa só quando muda", () => {
+    const s = new LocalStore(new MemoryStorage());
+    let calls = 0;
+    const off = s.subscribeStatus(() => calls++);
+    s.setStatus("syncing");
+    s.setStatus("syncing");
+    s.setStatus("online");
+    expect(s.status()).toBe("online");
+    expect(calls).toBe(2);
+    off();
+    s.setStatus("offline");
+    expect(calls).toBe(2);
   });
 });

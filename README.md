@@ -156,3 +156,32 @@ systemProp.javax.net.ssl.trustStorePassword=changeit
 **`invalid source release: 21`:** algum plugin do Capacitor foi atualizado para uma versão do
 Capacitor 7 ou mais novo. Este projeto usa o Capacitor 6 (ex.:
 `@capacitor-community/keep-awake@5`).
+
+## Sincronização em tempo real (grupo)
+
+O app pode sincronizar os dados do grupo pela nuvem (Firebase/Firestore, plano gratuito). É opcional: sem grupo, tudo continua só neste aparelho.
+
+- **Grupo:** o botão com a bolinha de conexão (no topo) abre a tela do grupo. Um aparelho cria o grupo, e os outros entram com o **código** (ou o link/QR). Não há contas: quem tem o código lê e edita tudo.
+- **Offline primeiro:** o `localStorage` continua sendo o cache. Sem sinal o app funciona e as mudanças sobem quando a conexão volta.
+- **Placar por eventos:** cada ponto é um evento, então dois toques ao mesmo tempo em celulares diferentes somam (`src/lib/sync/matchEvents.ts`).
+- **Privacidade:** com um grupo, nomes, times e resultados ficam num servidor do Google. O código vai no endereço depois do `#`, que o navegador não envia a servidor nenhum.
+
+### Configuração (nada de segredos no repositório)
+
+As chaves do Firebase vêm de variáveis `VITE_FIREBASE_*` (`API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`). Elas só identificam o projeto; a proteção está em `firestore.rules`.
+
+| Onde | De onde vêm |
+|---|---|
+| `npm run dev` | `.env.development.local` (projeto de **testes**, fora do git) |
+| `npm run build` local / APK | `.env.production.local` (projeto de **produção**, fora do git) |
+| GitHub Pages | variáveis do repositório (Settings > Secrets and variables > Actions > Variables) |
+
+Regras do Firestore: `firebase deploy --only firestore --project <dev|prod>` (projetos em `.firebaserc`).
+
+### Testes com o emulador
+
+`npm test` roda só a lógica pura. Os testes das regras de segurança e da sincronização entre aparelhos usam o emulador do Firestore (precisa de Java):
+
+```bash
+npm run test:emulator
+```

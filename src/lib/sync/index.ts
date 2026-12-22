@@ -31,6 +31,13 @@ export function getStore(): DataStore {
   return current;
 }
 
+/** O `LocalStore` em uso (a sincronização se pendura nele). */
+export function getLocalStore(): LocalStore {
+  const s = getStore();
+  if (!(s instanceof LocalStore)) throw new Error("o DataStore em uso não é um LocalStore");
+  return s;
+}
+
 /** Troca o `DataStore` (usado nos testes e, no futuro, ao ligar a sincronização). */
 export function setStore(store: DataStore | null): void {
   current = store;

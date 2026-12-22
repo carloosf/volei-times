@@ -21,9 +21,15 @@ export class MemoryStorage implements StorageLike {
  * Guarda tudo no aparelho (`localStorage`), com as mesmas chaves e o mesmo formato que o app já
  * usava, então os dados existentes continuam valendo sem migração.
  */
+/** Chamado a cada gravação feita pelo usuário (não nas que vêm da nuvem). */
+export type WriteHook = (key: string, prev: unknown, next: unknown) => void;
+
 export class LocalStore implements DataStore {
   private cache = new Map<string, unknown>();
   private listeners = new Map<string, Set<() => void>>();
+  private statusListeners = new Set<() => void>();
+  private hooks = new Set<WriteHook>();
+  private currentStatus: SyncStatus = "local";
 
   constructor(private storage: StorageLike) {}
 
@@ -50,9 +56,29 @@ export class LocalStore implements DataStore {
   }
 
   write<T>(k: StoreKey<T>, value: T): void {
+    const prev = this.hooks.size ? this.read(k) : undefined;
     this.cache.set(k.key, value);
     this.persist(k.key, value);
     this.notify(k.key);
+    for (const h of this.hooks) h(k.key, prev, value);
+  }
+
+  /**
+   * Grava um valor vindo da nuvem: atualiza o cache e as telas, mas NÃO dispara os `WriteHook`s
+   * (senão o que chegou da nuvem seria enviado de volta).
+   */
+  writeRemote(key: string, value: unknown): void {
+    this.cache.set(key, value);
+    this.persist(key, value);
+    this.notify(key);
+  }
+
+  /** Registra quem quer saber das gravações locais (a sincronização com a nuvem). */
+  addWriteHook(hook: WriteHook): Unsubscribe {
+    this.hooks.add(hook);
+    return () => {
+      this.hooks.delete(hook);
+    };
   }
 
   update<T>(k: StoreKey<T>, next: Updater<T>): void {
@@ -73,11 +99,20 @@ export class LocalStore implements DataStore {
   }
 
   status(): SyncStatus {
-    return "local";
+    return this.currentStatus;
   }
 
-  subscribeStatus(): Unsubscribe {
-    return () => {};
+  subscribeStatus(listener: () => void): Unsubscribe {
+    this.statusListeners.add(listener);
+    return () => {
+      this.statusListeners.delete(listener);
+    };
+  }
+
+  setStatus(status: SyncStatus): void {
+    if (status === this.currentStatus) return;
+    this.currentStatus = status;
+    for (const l of this.statusListeners) l();
   }
 
   /** Outra aba/janela mudou a chave: descarta o cache e avisa quem está ouvindo. */

@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "volei-fps-dev",
+    "dev": "volei-fps-dev",
+    "prod": "volei-fps"
+  }
+}

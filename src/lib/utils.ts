@@ -47,6 +47,8 @@ export function samplePlayers(): Player[] {
 }
 
 export interface SavedDraw {
+  /** identifica este sorteio (liga os eventos do placar a ele) */
+  drawId?: string;
   teams: TeamMember[][];
   warnings: string[];
   /** jogos e resultados do sorteio atual (todos contra todos) */

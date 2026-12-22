@@ -1,0 +1,135 @@
+rules_version = '2';
+
+// Pelada Vôlei: todos os dados de um grupo ficam em /grupos/{codigo}/...
+// O código do grupo (longo e aleatório) é a "chave": quem não o conhece não consegue ler nem
+// gravar, e a listagem de /grupos é negada, então não há como descobrir os códigos existentes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function okCode(code) {
+      return code.size() >= 20 && code.size() <= 40;
+    }
+    function str(v, max) {
+      return v is string && v.size() <= max;
+    }
+    function strOrNull(v, max) {
+      return v == null || str(v, max);
+    }
+
+    match /grupos/{code} {
+      // o documento raiz do grupo e a lista de grupos nunca são acessíveis
+      allow read, write: if false;
+
+      match /meta/{id} {
+        allow read: if okCode(code);
+        allow create: if okCode(code) && id == 'group'
+          && request.resource.data.keys().hasOnly(['createdAt', 'v'])
+          && request.resource.data.createdAt is number
+          && request.resource.data.v == 1;
+      }
+
+      // Jogadores: um documento por jogador; apagar = marcar deleted (tombstone)
+      match /players/{id} {
+        allow read: if okCode(code);
+        allow create, update: if okCode(code) && str(id, 40)
+          && request.resource.data.keys().hasOnly(
+               ['name', 'isBeginner', 'invitedBy', 'present', 'ord', 'deleted'])
+          && request.resource.data.keys().hasAll(
+               ['name', 'isBeginner', 'invitedBy', 'present', 'ord', 'deleted'])
+          && str(request.resource.data.name, 80)
+          && request.resource.data.isBeginner is bool
+          && request.resource.data.present is bool
+          && request.resource.data.deleted is bool
+          && request.resource.data.ord is number
+          && strOrNull(request.resource.data.invitedBy, 40);
+        allow delete: if okCode(code);
+      }
+
+      // Regras entre jogadores (juntos / separados)
+      match /rules/{id} {
+        allow read: if okCode(code);
+        allow create, update: if okCode(code) && str(id, 80)
+          && request.resource.data.keys().hasOnly(['a', 'b', 'type', 'deleted'])
+          && request.resource.data.keys().hasAll(['a', 'b', 'type', 'deleted'])
+          && str(request.resource.data.a, 40)
+          && str(request.resource.data.b, 40)
+          && request.resource.data.type in ['together', 'apart']
+          && request.resource.data.deleted is bool;
+        allow delete: if okCode(code);
+      }
+
+      // Histórico: uma pelada por documento (conteúdo em JSON, pois o Firestore não aceita
+      // listas dentro de listas)
+      match /history/{id} {
+        allow read: if okCode(code);
+        allow create, update: if okCode(code) && str(id, 40)
+          && request.resource.data.keys().hasOnly(['json', 'savedAt', 'deleted'])
+          && request.resource.data.keys().hasAll(['json', 'savedAt', 'deleted'])
+          && str(request.resource.data.json, 600000)
+          && str(request.resource.data.savedAt, 40)
+          && request.resource.data.deleted is bool;
+        allow delete: if okCode(code);
+      }
+
+      // Estado atual: sorteio e configurações do grupo
+      match /state/{id} {
+        allow read: if okCode(code);
+        allow create, update: if okCode(code) && (
+          (id == 'draw'
+            && request.resource.data.keys().hasOnly(['json'])
+            && str(request.resource.data.json, 600000))
+          || (id == 'settings'
+            && request.resource.data.keys().hasOnly(['config', 'jokers'])
+            && (!('config' in request.resource.data) || (
+                  request.resource.data.config.keys().hasOnly(['mode', 'value'])
+                  && request.resource.data.config.mode in ['teams', 'perTeam']
+                  && request.resource.data.config.value is int
+                  && request.resource.data.config.value >= 1
+                  && request.resource.data.config.value <= 99))
+            && (!('jokers' in request.resource.data) || request.resource.data.jokers is bool))
+        );
+        allow delete: if false;
+      }
+
+      // Eventos do placar: só se cria (e se apaga ao encerrar a pelada); nunca se edita
+      match /events/{id} {
+        allow read: if okCode(code);
+        allow create: if okCode(code) && str(id, 40)
+          && request.resource.data.keys().hasOnly(
+               ['drawId', 'matchId', 'type', 'team', 'delta', 'winner', 'flipped', 'cycle',
+                'ts', 'client', 'seq'])
+          && request.resource.data.keys().hasAll(['drawId', 'type', 'ts', 'client', 'seq'])
+          && str(request.resource.data.drawId, 40)
+          && request.resource.data.type in ['point', 'winner', 'swap', 'reset', 'cycle']
+          && request.resource.data.ts is number
+          && str(request.resource.data.client, 40)
+          && request.resource.data.seq is number;
+        allow update: if false;
+        allow delete: if okCode(code);
+      }
+
+      // Backups diários: imutáveis, e só podem ser apagados depois de 30 dias
+      match /backups/{id} {
+        allow read: if okCode(code);
+        allow create: if okCode(code) && str(id, 60)
+          && request.resource.data.keys().hasOnly(['createdAt', 'counts', 'parts'])
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.parts is number;
+        allow update: if false;
+        allow delete: if okCode(code)
+          && resource.data.createdAt < request.time - duration.value(30, 'd');
+
+        match /parts/{part} {
+          allow read: if okCode(code);
+          allow create: if okCode(code) && str(part, 40)
+            && request.resource.data.keys().hasOnly(['json'])
+            && str(request.resource.data.json, 900000);
+          allow update: if false;
+          allow delete: if okCode(code)
+            && get(/databases/$(database)/documents/grupos/$(code)/backups/$(id)).data.createdAt
+               < request.time - duration.value(30, 'd');
+        }
+      }
+    }
+  }
+}
