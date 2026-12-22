@@ -17,6 +17,7 @@ import {
 import { cloudAvailable } from "../lib/sync/firebase";
 import { formatCode, inviteBase, joinLink, parseJoinInput } from "../lib/sync/group";
 import { copyText } from "../lib/utils";
+import { DataPanel } from "./DataPanel";
 import { QrScanner } from "./QrScanner";
 import { useFeedback } from "./feedback";
 
@@ -493,6 +494,8 @@ export function GroupSheet({
             <Privacy />
           </>
         )}
+
+        <DataPanel />
       </dialog>
     </div>
   );

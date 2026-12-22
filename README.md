@@ -173,7 +173,9 @@ O app pode sincronizar os dados do grupo pela nuvem (Firebase/Firestore, plano g
 
 O primeiro aparelho que abrir o app no dia, já online e sincronizado, grava um backup (`backups/dia-AAAA-MM-DD`) com jogadores, regras, histórico e configurações. As regras do Firestore (`firestore.rules`) não deixam alterar um backup e só deixam apagar os que têm mais de 30 dias, então o app apaga os vencidos sozinho. Na tela do grupo dá para **salvar um backup agora**, **ver a lista** e **restaurar uma data**: antes de restaurar o app tira uma foto dos dados atuais ("antes de restaurar"), e a restauração passa pelo caminho normal de sincronização, então todos os aparelhos recebem. O sorteio atual não faz parte do backup.
 
-Limite: o backup mora no mesmo projeto Firebase dos dados. Ele protege de erros de uso (apagar, editar errado), não da perda do projeto inteiro; para isso existe a exportação em JSON.
+Limite: o backup mora no mesmo projeto Firebase dos dados. Ele protege de erros de uso (apagar, editar errado), não da perda do projeto inteiro; para isso existe o **backup manual em arquivo**.
+
+**Exportar e importar (JSON):** na mesma tela (botão com a bolinha de conexão, no topo; funciona também sem grupo) há "Exportar" (baixa `pelada-volei-backup-AAAA-MM-DD.json` na web; no Android abre o menu de compartilhar) e "Importar arquivo" (ou colar o texto). O arquivo é conferido antes (itens inválidos são descartados e contados), a importação pede confirmação e tem "Desfazer". Se o aparelho está num grupo, a importação vale para todos (passa pelo caminho normal de sincronização). O sorteio atual não entra no backup (`src/lib/backupFile.ts`).
 
 ### Configuração (nada de segredos no repositório)
 

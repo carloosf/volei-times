@@ -12,8 +12,8 @@ const LOOK: Record<SyncStatus, { dot: string; label: string }> = {
 /** Indicador de conexão no cabeçalho; toca para abrir a tela do grupo. */
 export function CloudBadge({ onOpen }: { onOpen: () => void }) {
   const status = useSyncStatus();
-  if (!cloudAvailable()) return null;
-  const look = LOOK[status];
+  // sem nuvem nesta versão o botão continua útil: abre os backups em arquivo
+  const look = cloudAvailable() ? LOOK[status] : { dot: "bg-faint", label: "Dados e backup" };
   return (
     <button
       type="button"
