@@ -38,7 +38,7 @@ interface Props {
 }
 
 const bigBtn =
-  "h-14 w-full rounded-2xl bg-accent text-lg font-semibold text-white disabled:opacity-40";
+  "md:col-start-1 h-14 w-full rounded-2xl bg-accent text-lg font-semibold text-white disabled:opacity-40";
 
 export function TeamsTab({
   view,
@@ -150,14 +150,14 @@ export function TeamsTab({
     <button
       type="button"
       onClick={finishPelada}
-      className="h-12 w-full rounded-2xl bg-btn text-base font-semibold text-accent"
+      className="md:col-start-1 h-12 w-full rounded-2xl bg-btn text-base font-semibold text-accent"
     >
       Encerrar pelada e salvar
     </button>
   );
 
   const rankingView = draw && (
-    <div className="space-y-5">
+    <div className="space-y-5 md:mx-auto md:max-w-2xl">
       <section>
         <SectionTitle>Ranking</SectionTitle>
         <div className="rounded-2xl bg-panel p-3">
@@ -183,16 +183,18 @@ export function TeamsTab({
   return (
     <div className="space-y-4">
       {draw && (
-        <div className="sticky top-0 z-10 -mx-4 bg-app px-4 pb-2 pt-2">
-          <Segmented
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "draw", label: "Sorteio" },
-              { value: "games", label: "Jogos" },
-              { value: "ranking", label: "Ranking" },
-            ]}
-          />
+        <div className="sticky top-0 z-10 -mx-4 bg-app px-4 pb-2 pt-2 md:-mx-6 md:px-6">
+          <div className="md:max-w-md">
+            <Segmented
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "draw", label: "Sorteio" },
+                { value: "games", label: "Jogos" },
+                { value: "ranking", label: "Ranking" },
+              ]}
+            />
+          </div>
         </div>
       )}
       {draw && view === "games" ? (
@@ -200,8 +202,14 @@ export function TeamsTab({
       ) : draw && view === "ranking" ? (
         rankingView
       ) : (
-        <div className="space-y-5">
-          <section className="space-y-3 rounded-2xl bg-panel p-3">
+        <div
+          className={`space-y-5 ${
+            draw
+              ? "md:grid md:grid-cols-[22rem_minmax(0,1fr)] md:items-start md:gap-x-5 md:space-y-0 md:gap-y-5"
+              : "md:mx-auto md:max-w-md"
+          }`}
+        >
+          <section className="space-y-3 rounded-2xl bg-panel p-3 md:col-start-1">
             <Segmented
               value={config.mode}
               onChange={(mode) => setConfig({ mode, value: mode === "teams" ? 2 : 6 })}
@@ -258,7 +266,7 @@ export function TeamsTab({
               type="button"
               onClick={run}
               disabled={present.length === 0}
-              className="h-10 w-full rounded-xl text-sm font-medium text-danger disabled:opacity-40"
+              className="h-10 w-full rounded-xl text-sm font-medium text-danger disabled:opacity-40 md:col-start-1"
             >
               Refazer sorteio… (apaga jogos e resultados)
             </button>
@@ -268,13 +276,13 @@ export function TeamsTab({
             </button>
           )}
           {present.length === 0 && (
-            <p className="text-center text-sm text-faint">
+            <p className="text-center text-sm text-faint md:col-start-1">
               Marque ao menos um jogador como presente na aba Jogadores para sortear.
             </p>
           )}
 
           {draw && draw.warnings.length > 0 && (
-            <div className="space-y-1 rounded-2xl bg-warn/15 p-3 text-sm">
+            <div className="space-y-1 rounded-2xl bg-warn/15 p-3 text-sm md:col-start-1">
               {draw.warnings.map((w) => (
                 <p key={w}>⚠️ {w}</p>
               ))}
@@ -283,7 +291,7 @@ export function TeamsTab({
 
           {draw && (
             <>
-              <section>
+              <section className="md:col-start-2 md:row-span-6 md:row-start-1">
                 <div className="flex items-end justify-between">
                   <SectionTitle>Times</SectionTitle>
                   <button
@@ -304,7 +312,7 @@ export function TeamsTab({
                     Toque num jogador e depois em outro jogador (troca) ou em "Mover para cá".
                   </p>
                 )}
-                <div className="grid gap-3">
+                <div className="grid gap-3 md:grid-cols-2">
                   {draw.teams.map((team, i) => (
                     <div
                       // biome-ignore lint/suspicious/noArrayIndexKey: times são identificados pela posição
@@ -419,7 +427,7 @@ export function TeamsTab({
                   ))}
                 </div>
               </section>
-              <div className="grid grid-cols-[2fr_1fr] gap-2">
+              <div className="grid grid-cols-[2fr_1fr] gap-2 md:col-start-1">
                 <button
                   type="button"
                   onClick={share}

@@ -77,7 +77,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       {children}
 
       {toastState && (
-        <output className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4">
+        <output className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex justify-center px-4 md:bottom-6">
           <div className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl bg-main px-4 py-3 text-sm text-app shadow-lg">
             <span className="flex-1">{toastState.message}</span>
             {toastState.onUndo && (

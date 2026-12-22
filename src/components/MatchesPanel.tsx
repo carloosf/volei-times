@@ -157,7 +157,7 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 md:mx-auto md:max-w-2xl">
       <section className="space-y-3">
         <SectionTitle>Jogos</SectionTitle>
         <div className="rounded-2xl bg-panel p-1.5">

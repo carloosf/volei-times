@@ -88,7 +88,7 @@ export function HistoryTab({ history, setHistory }: Props) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 md:mx-auto md:max-w-3xl">
       <Segmented
         value={view}
         onChange={setView}
