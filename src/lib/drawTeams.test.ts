@@ -3,9 +3,11 @@ import {
   type Player,
   type TeamMember,
   buildBlocks,
+  checkTeams,
   drawTeams,
   fillWithJokers,
   jokerTargetSize,
+  moveMember,
   teamCountFromSize,
   toMember,
 } from "./drawTeams";
@@ -151,5 +153,114 @@ describe("teamCountFromSize", () => {
     expect(teamCountFromSize(12, 6)).toBe(2);
     expect(teamCountFromSize(13, 4)).toBe(4);
     expect(teamCountFromSize(0, 4)).toBe(1);
+  });
+});
+
+describe("moveMember", () => {
+  const m = (id: string): TeamMember => ({ id, name: id, isBeginner: false });
+  const teams = [[m("a"), m("b")], [m("c")]];
+
+  it("move para outro time sem mutar o original", () => {
+    const out = moveMember(teams, { team: 0, index: 0 }, 1);
+    expect(out.map((t) => t.map((x) => x.id))).toEqual([["b"], ["c", "a"]]);
+    expect(teams[0]).toHaveLength(2);
+  });
+
+  it("troca dois jogadores de lugar", () => {
+    const out = moveMember(teams, { team: 0, index: 1 }, 1, { team: 1, index: 0 });
+    expect(out.map((t) => t.map((x) => x.id))).toEqual([["a", "c"], ["b"]]);
+  });
+
+  it("ignora posições inválidas", () => {
+    expect(moveMember(teams, { team: 5, index: 0 }, 1)).toEqual(teams);
+    expect(moveMember(teams, { team: 0, index: 0 }, 9)).toEqual(teams);
+  });
+});
+
+describe("checkTeams", () => {
+  const p = (id: string, o: Partial<Player> = {}): Player => ({
+    id,
+    name: id,
+    isBeginner: false,
+    invitedBy: null,
+    present: true,
+    ...o,
+  });
+  it("avisa quando convidado e anfitrião ficam separados ou há 2 iniciantes juntos", () => {
+    const players = [
+      p("ana"),
+      p("bia", { invitedBy: "ana" }),
+      p("x", { isBeginner: true }),
+      p("y", { isBeginner: true }),
+    ];
+    const teams: TeamMember[][] = [
+      [
+        { id: "ana", name: "ana", isBeginner: false },
+        { id: "x", name: "x", isBeginner: true },
+        { id: "y", name: "y", isBeginner: true },
+      ],
+      [{ id: "bia", name: "bia", isBeginner: false }],
+    ];
+    const w = checkTeams(teams, players);
+    expect(w).toHaveLength(2);
+    expect(w[0]).toContain("bia");
+    expect(w[1]).toContain("2 iniciantes");
+    expect(checkTeams([[teams[0][0], teams[1][0]]], players)).toEqual([]);
+  });
+});
+
+describe("regras entre jogadores", () => {
+  const group = () => ["A", "B", "C", "D", "E", "F", "G", "H"].map((x) => mk(x));
+
+  it("juntos: os dois sempre caem no mesmo time", () => {
+    const ps = group();
+    const rules = [{ id: "r", a: ps[0].id, b: ps[5].id, type: "together" as const }];
+    for (let i = 0; i < RUNS; i++) {
+      const { teams, warnings } = drawTeams(ps, 4, Math.random, rules);
+      expect(teamOf(teams, ps[0])).toBe(teamOf(teams, ps[5]));
+      expect(warnings).toEqual([]);
+    }
+  });
+
+  it("separados: nunca caem no mesmo time quando é possível", () => {
+    const ps = group();
+    const rules = [
+      { id: "r1", a: ps[0].id, b: ps[1].id, type: "apart" as const },
+      { id: "r2", a: ps[2].id, b: ps[3].id, type: "apart" as const },
+    ];
+    for (let i = 0; i < RUNS; i++) {
+      const { teams, warnings } = drawTeams(ps, 2, Math.random, rules);
+      expect(teamOf(teams, ps[0])).not.toBe(teamOf(teams, ps[1]));
+      expect(teamOf(teams, ps[2])).not.toBe(teamOf(teams, ps[3]));
+      expect(warnings).toEqual([]);
+    }
+  });
+
+  it("avisa quando as regras são impossíveis (separar jogadores que ficam juntos)", () => {
+    const [a, b, ...rest] = group();
+    const rules = [
+      { id: "r1", a: a.id, b: b.id, type: "together" as const },
+      { id: "r2", a: a.id, b: b.id, type: "apart" as const },
+    ];
+    const { warnings } = drawTeams([a, b, ...rest], 2, Math.random, rules);
+    expect(warnings.some((w) => w.includes("separar"))).toBe(true);
+  });
+
+  it("ignora regras com jogador ausente", () => {
+    const [a, b, c] = group();
+    b.present = false;
+    const rules = [{ id: "r", a: a.id, b: b.id, type: "together" as const }];
+    const { teams, warnings } = drawTeams([a, b, c], 2, Math.random, rules);
+    expect(teams.flat()).toHaveLength(2);
+    expect(warnings).toEqual([]);
+  });
+
+  it("buildBlocks une o anfitrião com o 'juntos' em um bloco só", () => {
+    const [a, b, c, d] = group();
+    const guest = mk("Conv", { invitedBy: a.id });
+    const rules = [{ id: "r", a: guest.id, b: c.id, type: "together" as const }];
+    const blocks = buildBlocks([a, b, c, d, guest], rules);
+    const big = blocks.find((bl) => bl.includes(a));
+    expect(big?.map((p) => p.name).sort()).toEqual(["A", "C", "Conv"]);
   });
 });

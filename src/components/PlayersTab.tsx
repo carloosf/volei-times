@@ -1,18 +1,24 @@
 import { type FormEvent, useState } from "react";
+import { shareText } from "../lib/device";
 import type { Player } from "../lib/drawTeams";
+import { type PairRule, addRule, removeRule } from "../lib/rules";
 import { copyText, formatPlayerList, parseNames, samplePlayers, uid } from "../lib/utils";
-import { Icons, SectionTitle, SwitchRow } from "./ui";
+import { useFeedback } from "./feedback";
+import { Icons, SectionTitle, Segmented, SwitchRow } from "./ui";
 
 interface Props {
   players: Player[];
   setPlayers: (fn: (prev: Player[]) => Player[]) => void;
+  rules: PairRule[];
+  setRules: (fn: (prev: PairRule[]) => PairRule[]) => void;
 }
 
 const field =
   "h-12 w-full rounded-xl bg-field px-3 text-base text-main placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent/60";
 const chip = "h-9 rounded-full bg-accent/10 px-3.5 text-sm font-medium text-accent";
 
-export function PlayersTab({ players, setPlayers }: Props) {
+export function PlayersTab({ players, setPlayers, rules, setRules }: Props) {
+  const { toast } = useFeedback();
   const [name, setName] = useState("");
   const [beginner, setBeginner] = useState(false);
   const [host, setHost] = useState("");
@@ -20,6 +26,9 @@ export function PlayersTab({ players, setPlayers }: Props) {
   const [showPaste, setShowPaste] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [copied, setCopied] = useState(false);
+  const [ruleA, setRuleA] = useState("");
+  const [ruleB, setRuleB] = useState("");
+  const [ruleType, setRuleType] = useState<PairRule["type"]>("together");
 
   const guestsOf = (id: string) => players.filter((p) => p.invitedBy === id);
   const nameOf = (id: string | null) => players.find((p) => p.id === id)?.name;
@@ -63,17 +72,35 @@ export function PlayersTab({ players, setPlayers }: Props) {
   };
 
   const remove = (p: Player) => {
-    const guests = guestsOf(p.id);
-    const msg = guests.length
-      ? `Remover ${p.name}? Os convidados (${guests.map((g) => g.name).join(", ")}) serão desvinculados.`
-      : `Remover ${p.name}?`;
-    if (!window.confirm(msg)) return;
+    const snapshot = players;
     setPlayers((prev) =>
       prev
         .filter((x) => x.id !== p.id)
         .map((x) => (x.invitedBy === p.id ? { ...x, invitedBy: null } : x)),
     );
     if (editingId === p.id) reset();
+    const guests = guestsOf(p.id);
+    toast(
+      guests.length
+        ? `${p.name} removido · ${guests.length} convidado(s) desvinculado(s)`
+        : `${p.name} removido`,
+      () => setPlayers(() => snapshot),
+    );
+  };
+
+  const shownRules = rules.filter((r) => nameOf(r.a) && nameOf(r.b));
+
+  const submitRule = () => {
+    if (!ruleA || !ruleB || ruleA === ruleB) return;
+    setRules((prev) => addRule(prev, { id: uid(), a: ruleA, b: ruleB, type: ruleType }));
+    setRuleA("");
+    setRuleB("");
+  };
+
+  const dropRule = (r: PairRule) => {
+    const snapshot = rules;
+    setRules((prev) => removeRule(prev, r.id));
+    toast("Regra removida", () => setRules(() => snapshot));
   };
 
   const togglePresent = (id: string) =>
@@ -104,9 +131,15 @@ export function PlayersTab({ players, setPlayers }: Props) {
   };
 
   const loadSample = () => {
-    if (players.length && !window.confirm("Substituir a lista atual pelo exemplo?")) return;
+    const snapshot = players;
     setPlayers(() => samplePlayers());
     reset();
+    if (snapshot.length) toast("Lista substituída pelo exemplo", () => setPlayers(() => snapshot));
+  };
+
+  const shareList = async () => {
+    const r = await shareText(formatPlayerList(players), "Lista da pelada");
+    if (r === "copied") toast("Lista copiada");
   };
 
   const copyList = async () => {
@@ -116,8 +149,8 @@ export function PlayersTab({ players, setPlayers }: Props) {
   };
 
   return (
-    <div className="space-y-5">
-      <section>
+    <div className="space-y-5 md:grid md:grid-cols-2 md:items-start md:gap-x-5 md:gap-y-5 md:space-y-0">
+      <section className="md:col-start-1">
         <SectionTitle>{editingId ? "Editar jogador" : "Novo jogador"}</SectionTitle>
         <form onSubmit={submit} className="space-y-2.5 rounded-2xl bg-panel p-3">
           <input
@@ -164,7 +197,10 @@ export function PlayersTab({ players, setPlayers }: Props) {
         </form>
       </section>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 md:col-start-1">
+        <button type="button" onClick={shareList} className={chip}>
+          Compartilhar lista
+        </button>
         <button type="button" onClick={copyList} className={chip}>
           {copied ? "Copiado ✓" : "Copiar lista"}
         </button>
@@ -183,7 +219,7 @@ export function PlayersTab({ players, setPlayers }: Props) {
       </div>
 
       {showPaste && (
-        <div className="space-y-2 rounded-2xl bg-panel p-3">
+        <div className="space-y-2 rounded-2xl bg-panel p-3 md:col-start-1">
           <textarea
             className={`${field} h-32 py-2`}
             placeholder={"Um nome por linha\nAna\nBruno\nCarla"}
@@ -200,7 +236,7 @@ export function PlayersTab({ players, setPlayers }: Props) {
         </div>
       )}
 
-      <section>
+      <section className="md:col-start-2 md:row-span-4 md:row-start-1">
         <SectionTitle>
           Jogadores · {players.filter((p) => p.present).length}/{players.length}
         </SectionTitle>
@@ -250,6 +286,79 @@ export function PlayersTab({ players, setPlayers }: Props) {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section className="md:col-start-1">
+        <SectionTitle>Regras do sorteio</SectionTitle>
+        <div className="space-y-2.5 rounded-2xl bg-panel p-3">
+          <Segmented
+            value={ruleType}
+            onChange={setRuleType}
+            options={[
+              { value: "together", label: "🤝 Juntos" },
+              { value: "apart", label: "↔️ Separados" },
+            ]}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { v: ruleA, set: setRuleA, label: "Jogador 1", other: ruleB },
+              { v: ruleB, set: setRuleB, label: "Jogador 2", other: ruleA },
+            ].map((f) => (
+              <select
+                key={f.label}
+                aria-label={f.label}
+                className={field}
+                value={f.v}
+                onChange={(e) => f.set(e.target.value)}
+              >
+                <option value="">{f.label}</option>
+                {players
+                  .filter((p) => p.id !== f.other)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={submitRule}
+            disabled={!ruleA || !ruleB}
+            className="h-12 w-full rounded-xl bg-accent text-base font-semibold text-white disabled:opacity-40"
+          >
+            Adicionar regra
+          </button>
+        </div>
+        {shownRules.length > 0 ? (
+          <ul className="mt-2 divide-y divide-line overflow-hidden rounded-2xl bg-item">
+            {shownRules.map((r) => (
+              <li key={r.id} className="flex items-center gap-2 py-1 pl-3 pr-1.5">
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  {r.type === "together" ? "🤝" : "↔️"} {nameOf(r.a)}{" "}
+                  <span className="text-muted">
+                    {r.type === "together" ? "sempre com" : "nunca com"}
+                  </span>{" "}
+                  {nameOf(r.b)}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remover regra"
+                  onClick={() => dropRule(r)}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center text-danger"
+                >
+                  {Icons.trash}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-1 pt-2 text-xs text-faint">
+            Ex.: "Juntos" para casal ou dupla entrosada; "Separados" para quem joga muito bem. Valem
+            só para quem está presente.
+          </p>
         )}
       </section>
     </div>

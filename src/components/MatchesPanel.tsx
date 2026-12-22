@@ -1,44 +1,41 @@
-import { useEffect, useState } from "react";
-import { setKeepAwake } from "../lib/device";
-import { type Match, cyclesGenerated, roundRobin, standings } from "../lib/schedule";
-import { type SavedDraw, useStored } from "../lib/utils";
+import { type Match, cyclesGenerated, liveMatch, roundRobin } from "../lib/schedule";
+import { teamInfo } from "../lib/teams";
+import type { SavedDraw } from "../lib/utils";
 import { LiveScore } from "./LiveScore";
-import { RankingTable } from "./RankingTable";
-import { SectionTitle, SwitchRow } from "./ui";
+import { useFeedback } from "./feedback";
+import { SectionTitle, SwitchRow, TeamDot } from "./ui";
+
+/** Estado do placar ao vivo, mantido no App para a barra "em andamento" funcionar em qualquer aba. */
+export interface LiveState {
+  scoreMode: boolean;
+  setScoreMode: (v: boolean) => void;
+  target: number;
+  setTarget: (v: number) => void;
+  activeId: string | null;
+  setActiveId: (id: string | null) => void;
+}
 
 interface Props {
   draw: SavedDraw;
   setDraw: (d: SavedDraw) => void;
+  live: LiveState;
 }
 
 const TARGETS = [10, 12, 15];
 
-export function MatchesPanel({ draw, setDraw }: Props) {
-  const [scoreMode, setScoreMode] = useStored<boolean>("vt.scoreMode", () => false);
-  const [target, setTarget] = useStored<number>("vt.target", () => 15);
-  const [activeId, setActiveId] = useState<string | null>(null);
+export function MatchesPanel({ draw, setDraw, live }: Props) {
+  const { scoreMode, setScoreMode, target, setTarget, activeId, setActiveId } = live;
+  const { toast, confirm } = useFeedback();
 
   const n = draw.teams.length;
   const matches = draw.matches ?? [];
-  const hasPending = matches.some((m) => m.winner === null);
-
-  // tela acesa enquanto o modo placar está ligado e há jogo em andamento;
-  // libera ao desligar o modo ou ao sair da aba (o painel é desmontado)
-  const keepAwake = scoreMode && n >= 2 && hasPending;
-  useEffect(() => {
-    if (!keepAwake) return;
-    setKeepAwake(true);
-    return () => {
-      setKeepAwake(false);
-    };
-  }, [keepAwake]);
 
   if (n < 2) return null;
 
+  const hasPending = matches.some((m) => m.winner === null);
   const allDone = matches.length > 0 && !hasPending;
   const nextId = matches.find((m) => m.winner === null)?.id;
-  const liveId = matches.some((m) => m.id === activeId && m.winner === null) ? activeId : nextId;
-  const rank = standings(n, matches);
+  const liveId = liveMatch(matches, activeId)?.id;
 
   const update = (id: string, patch: Partial<Match>) =>
     setDraw({ ...draw, matches: matches.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
@@ -51,6 +48,10 @@ export function MatchesPanel({ draw, setDraw }: Props) {
     update(m.id, { [key]: Math.max(0, (m[key] ?? 0) + d) });
   };
 
+  // inverte os lados do jogo (o time da esquerda passa para a direita), levando os pontos junto
+  const swapSides = (m: Match) =>
+    update(m.id, { a: m.b, b: m.a, scoreA: m.scoreB, scoreB: m.scoreA });
+
   const finish = (m: Match) => {
     const a = m.scoreA ?? 0;
     const b = m.scoreB ?? 0;
@@ -62,12 +63,20 @@ export function MatchesPanel({ draw, setDraw }: Props) {
   const addCycle = () =>
     setDraw({ ...draw, matches: [...matches, ...roundRobin(n, cyclesGenerated(n, matches))] });
 
-  const resetResults = () => {
-    if (!window.confirm("Zerar todos os resultados e placares?")) return;
+  const resetResults = async () => {
+    const ok = await confirm({
+      title: "Zerar resultados?",
+      message: "Todos os vencedores e placares dos jogos serão apagados.",
+      confirmLabel: "Zerar",
+      danger: true,
+    });
+    if (!ok) return;
+    const snapshot = draw;
     setDraw({
       ...draw,
       matches: matches.map((m) => ({ ...m, winner: null, scoreA: undefined, scoreB: undefined })),
     });
+    toast("Resultados zerados", () => setDraw(snapshot));
   };
 
   const rounds = [...new Set(matches.map((m) => m.round))];
@@ -79,9 +88,11 @@ export function MatchesPanel({ draw, setDraw }: Props) {
         <LiveScore
           key={m.id}
           match={m}
+          meta={draw.meta}
           target={target}
           onScore={(side, d) => addPoint(m, side, d)}
           onFinish={() => finish(m)}
+          onSwap={() => swapSides(m)}
         />
       );
     }
@@ -112,13 +123,23 @@ export function MatchesPanel({ draw, setDraw }: Props) {
                     : "bg-btn text-main"
               } ${idx === 1 ? "order-3" : "order-1"}`}
             >
-              {m.winner === t && "🏆 "}Time {t + 1}
-              {hasScore && (
-                <span className="ml-1 tabular-nums">· {idx === 0 ? m.scoreA : m.scoreB}</span>
-              )}
+              <span className="flex items-center justify-center gap-1.5">
+                {m.winner === t ? "🏆" : <TeamDot color={teamInfo(draw.meta, t).color} />}
+                <span className="truncate">{teamInfo(draw.meta, t).name}</span>
+                {hasScore && (
+                  <span className="tabular-nums">· {idx === 0 ? m.scoreA : m.scoreB}</span>
+                )}
+              </span>
             </button>
           ))}
-          <span className="order-2 text-sm text-muted">x</span>
+          <button
+            type="button"
+            aria-label="Inverter lados do jogo"
+            onClick={() => swapSides(m)}
+            className="order-2 flex h-10 w-10 items-center justify-center rounded-full bg-btn text-lg text-accent"
+          >
+            ⇄
+          </button>
         </div>
         {scoreMode && (
           <button
@@ -136,14 +157,7 @@ export function MatchesPanel({ draw, setDraw }: Props) {
   };
 
   return (
-    <div className="space-y-4">
-      <section>
-        <SectionTitle>Ranking</SectionTitle>
-        <div className="rounded-2xl bg-panel p-3">
-          <RankingTable rank={rank} />
-        </div>
-      </section>
-
+    <div className="space-y-4 md:mx-auto md:max-w-2xl">
       <section className="space-y-3">
         <SectionTitle>Jogos</SectionTitle>
         <div className="rounded-2xl bg-panel p-1.5">

@@ -112,3 +112,16 @@ describe("standings", () => {
     expect(rank.every((r) => r.played === 0)).toBe(true);
   });
 });
+
+describe("liveMatch", () => {
+  it("usa o jogo escolhido se estiver aberto, senão o próximo pendente", async () => {
+    const { liveMatch } = await import("./schedule");
+    const ms = roundRobin(3);
+    expect(liveMatch(ms, null)?.id).toBe(ms[0].id);
+    expect(liveMatch(ms, ms[2].id)?.id).toBe(ms[2].id);
+    ms[2].winner = ms[2].a;
+    expect(liveMatch(ms, ms[2].id)?.id).toBe(ms[0].id);
+    for (const m of ms) m.winner = m.a;
+    expect(liveMatch(ms, null)).toBeUndefined();
+  });
+});

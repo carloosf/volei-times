@@ -1,6 +1,8 @@
 import { KeepAwake } from "@capacitor-community/keep-awake";
 import { Haptics } from "@capacitor/haptics";
+import { Share } from "@capacitor/share";
 import { useRef } from "react";
+import { copyText } from "./utils";
 
 /** Vibração (ms). No Android usa o plugin nativo; na web cai em navigator.vibrate. Nunca lança erro. */
 export async function vibrate(ms: number): Promise<void> {
@@ -58,4 +60,24 @@ export function useLongPress(onTap: () => void, onLong: () => void, ms = 500) {
     onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
     style: { touchAction: "manipulation", userSelect: "none" } as const,
   };
+}
+
+export type ShareResult = "shared" | "copied" | "cancelled" | "failed";
+
+/**
+ * Abre o menu de compartilhar do sistema (Android/navegador com suporte).
+ * Sem suporte, copia o texto. Cancelar o menu não é erro e não copia nada.
+ */
+export async function shareText(text: string, title = "Pelada Vôlei"): Promise<ShareResult> {
+  try {
+    const { value } = await Share.canShare();
+    if (value) {
+      await Share.share({ title, text, dialogTitle: title });
+      return "shared";
+    }
+  } catch (e) {
+    if (/cancel|abort/i.test(String((e as Error)?.message ?? e))) return "cancelled";
+    /* qualquer outro erro: tenta copiar */
+  }
+  return (await copyText(text)) ? "copied" : "failed";
 }

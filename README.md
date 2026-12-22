@@ -6,20 +6,50 @@ backend e sem login) e é empacotado como APK Android com Capacitor.
 
 ## Funcionalidades
 
-- **Jogadores:** nome, iniciante, "convidado de…", presença do dia, colar e copiar lista.
+- **Jogadores:** nome, iniciante, "convidado de…", presença do dia, colar, copiar e compartilhar a
+  lista.
+- **Regras do sorteio:** pares de jogadores que ficam **sempre juntos** ou **sempre separados**.
 - **Sorteio:** por jogadores por time (6x6, 4x4, 3x3) ou quantidade de times, com coringas
   opcionais para completar times.
-- **Jogos:** todos contra todos, ranking por vitórias e saldo de pontos.
-- **Placar:** meta configurável, toque longo desfaz ponto, vibração e tela sempre ligada.
-- **Histórico:** salva as últimas 50 peladas, com resumo para WhatsApp.
-- **Visual:** estilo iOS, com tema claro e escuro.
+- **Ajuste manual:** depois do sorteio, troque ou mova jogadores entre os times (o app avisa se
+  isso quebra alguma regra).
+- **Times personalizados:** nome e cor de cada time, usados nos jogos, no ranking e nos textos.
+- **Jogos:** todos contra todos, com ranking por vitórias e saldo de pontos. Dá para inverter os
+  lados de um jogo (time A x B vira B x A).
+- **Placar:** meta configurável, toque longo desfaz ponto, vibração e tela sempre ligada. Uma
+  barra fixa mostra o jogo em andamento em qualquer aba.
+- **Histórico:** salva as últimas 50 peladas. Permite corrigir vencedor e placar de uma pelada
+  salva, filtrar por período e jogador, e apagar tudo.
+- **Estatísticas por jogador:** presenças, % de frequência, vitórias, derrotas e aproveitamento,
+  calculados a partir do histórico.
+- **Compartilhar:** menu nativo do Android (ou copiar o texto) para times, resumos e lista.
+- **Visual:** estilo iOS, com tema claro e escuro. Responsivo: no celular usa a barra de abas
+  embaixo; em tablet e computador, menu lateral e telas em colunas.
+- **Segurança de uso:** confirmações próprias nas ações perigosas e aviso com **Desfazer** ao
+  excluir.
 
 ### Regras do sorteio
 
 1. Só entram os jogadores marcados como presentes.
-2. Convidado e anfitrião **sempre** ficam no mesmo time (prioridade máxima).
-3. Iniciantes são separados em times diferentes; se houver mais iniciantes que times, ou
+2. Convidado e anfitrião **sempre** ficam no mesmo time (prioridade máxima), assim como os pares
+   marcados como "juntos".
+3. Pares marcados como "separados" caem em times diferentes sempre que for possível; se não for,
+   o app avisa.
+4. Iniciantes são separados em times diferentes; se houver mais iniciantes que times, ou
    anfitrião e convidado iniciantes, o app avisa.
+
+## Versão web
+
+A versão web é publicada automaticamente no **GitHub Pages** a cada atualização da branch `main`
+(workflow `.github/workflows/pages.yml`): <https://carloosf.github.io/volei-times/>.
+
+Os dados ficam no `localStorage` do navegador usado (não são enviados a nenhum servidor), então
+cada aparelho e cada navegador têm a sua própria lista e o seu próprio histórico. Na web, vibração
+e tela sempre ligada não funcionam, e "Compartilhar" cai em copiar o texto quando o navegador não
+oferece o menu de compartilhar.
+
+**Ativar o Pages (uma vez só):** no GitHub, abra **Settings > Pages** do repositório e, em
+**Build and deployment > Source**, escolha **GitHub Actions**.
 
 ## Rodar em outra máquina
 
@@ -80,12 +110,15 @@ O APK sai em `android/app/build/outputs/apk/debug/app-debug.apk`. Se preferir o 
 ```
 src/
   lib/          regras puras e testadas
-    drawTeams.ts   sorteio e coringas
+    drawTeams.ts   sorteio, coringas, ajuste manual e avisos
+    rules.ts       regras juntos/separados entre jogadores
+    teams.ts       nome e cor dos times
     schedule.ts    tabela de jogos, ranking e placar
-    history.ts     histórico da pelada
+    history.ts     histórico (edição de jogos, filtros)
+    stats.ts       estatísticas por jogador
     utils.ts       persistência, textos para WhatsApp
-    device.ts      vibração, tela ligada, toque longo
-  components/   telas e componentes (ui.tsx = base do visual)
+    device.ts      vibração, tela ligada, toque longo, compartilhar
+  components/   telas e componentes (ui.tsx = base do visual, feedback.tsx = diálogos e avisos)
   index.css     cores dos temas claro e escuro
 assets/         ícone e splash de origem
 scripts/        make-assets.mjs gera os PNGs de assets/

@@ -1,3 +1,5 @@
+import { type PairRule, activeRules, pairKey } from "./rules";
+
 export interface Player {
   id: string;
   name: string;
@@ -24,7 +26,10 @@ export function shuffle<T>(items: readonly T[], rng: Rng = Math.random): T[] {
 }
 
 /** Agrupa presentes em blocos indivisíveis: anfitrião + convidados. */
-export function buildBlocks(players: readonly Player[]): Player[][] {
+export function buildBlocks(
+  players: readonly Player[],
+  rules: readonly PairRule[] = [],
+): Player[][] {
   const present = players.filter((p) => p.present);
   const byId = new Map(present.map((p) => [p.id, p]));
 
@@ -46,9 +51,23 @@ export function buildBlocks(players: readonly Player[]): Player[][] {
     else groups.set(root, [p]);
   }
   // anfitrião sempre primeiro no bloco
-  return [...groups.entries()].map(([root, list]) =>
+  let blocks = [...groups.entries()].map(([root, list]) =>
     [...list].sort((a, b) => Number(b.id === root) - Number(a.id === root)),
   );
+
+  // regras "juntos": une os blocos dos dois jogadores
+  for (const r of activeRules(
+    rules.filter((x) => x.type === "together"),
+    new Set(byId.keys()),
+  )) {
+    const ia = blocks.findIndex((b) => b.some((p) => p.id === r.a));
+    const ib = blocks.findIndex((b) => b.some((p) => p.id === r.b));
+    if (ia === ib || ia < 0 || ib < 0) continue;
+    const merged = [...blocks[ia], ...blocks[ib]];
+    blocks = blocks.filter((_, i) => i !== ia && i !== ib);
+    blocks.push(merged);
+  }
+  return blocks;
 }
 
 const beginnersIn = (block: readonly Player[]) => block.filter((p) => p.isBeginner).length;
@@ -58,10 +77,15 @@ function pickRandom<T>(items: T[], rng: Rng): T {
 }
 
 /** Índices dos times que minimizam a chave dada (empates mantidos). */
-function argminTeams(count: number, key: (i: number) => [number, number]): number[] {
+function argminTeams(
+  count: number,
+  key: (i: number) => [number, number],
+  allowed: (i: number) => boolean = () => true,
+): number[] {
   let best: number[] = [];
   let bestKey: [number, number] | null = null;
   for (let i = 0; i < count; i++) {
+    if (!allowed(i)) continue;
     const k = key(i);
     if (!bestKey || k[0] < bestKey[0] || (k[0] === bestKey[0] && k[1] < bestKey[1])) {
       bestKey = k;
@@ -77,8 +101,9 @@ export function drawTeams(
   players: readonly Player[],
   teamCount: number,
   rng: Rng = Math.random,
+  rules: readonly PairRule[] = [],
 ): DrawResult {
-  const blocks = buildBlocks(players);
+  const blocks = buildBlocks(players, rules);
   const total = blocks.reduce((s, b) => s + b.length, 0);
   const warnings: string[] = [];
   if (total === 0) return { teams: [], warnings };
@@ -87,6 +112,16 @@ export function drawTeams(
   const teams: Player[][] = Array.from({ length: k }, () => []);
   const teamBeginners: number[] = Array.from({ length: k }, () => 0);
 
+  // regras "separados": um bloco não entra num time que já tem alguém separado dele
+  const apart = new Set(rules.filter((r) => r.type === "apart").map((r) => pairKey(r.a, r.b)));
+  const clashes = (t: number, block: readonly Player[]) =>
+    apart.size > 0 && teams[t].some((x) => block.some((y) => apart.has(pairKey(x.id, y.id))));
+  // sem time livre de conflito, cai no critério normal (e o aviso final avisa)
+  const choose = (block: readonly Player[], key: (i: number) => [number, number]) => {
+    const free = argminTeams(k, key, (i) => !clashes(i, block));
+    return pickRandom(free.length ? free : argminTeams(k, key), rng);
+  };
+
   // 1) Blocos com iniciante: embaralha, depois os que têm mais iniciantes vão primeiro.
   const withBeginner = shuffle(
     blocks.filter((b) => beginnersIn(b) > 0),
@@ -94,8 +129,7 @@ export function drawTeams(
   ).sort((a, b) => beginnersIn(b) - beginnersIn(a));
 
   for (const block of withBeginner) {
-    const candidates = argminTeams(k, (i) => [teamBeginners[i], teams[i].length]);
-    const t = pickRandom(candidates, rng);
+    const t = choose(block, (i) => [teamBeginners[i], teams[i].length]);
     teams[t].push(...block);
     teamBeginners[t] += beginnersIn(block);
   }
@@ -107,8 +141,7 @@ export function drawTeams(
   ).sort((a, b) => b.length - a.length);
 
   for (const block of rest) {
-    const candidates = argminTeams(k, (i) => [teams[i].length, 0]);
-    teams[pickRandom(candidates, rng)].push(...block);
+    teams[choose(block, (i) => [teams[i].length, 0])].push(...block);
   }
 
   // Avisos
@@ -122,7 +155,38 @@ export function drawTeams(
     warnings.push("Anfitrião e convidado iniciantes ficam juntos (convidado tem prioridade).");
   }
 
+  warnings.push(
+    ...ruleWarnings(
+      teams.map((t) => t.map(toMember)),
+      players,
+      rules,
+    ),
+  );
+
   return { teams, warnings };
+}
+
+/** Avisos das regras "juntos"/"separados" que não foram cumpridas nos times montados. */
+export function ruleWarnings(
+  teams: readonly TeamMember[][],
+  players: readonly Player[],
+  rules: readonly PairRule[],
+): string[] {
+  const teamOf = new Map<string, number>();
+  teams.forEach((t, i) => {
+    for (const m of t) teamOf.set(m.id, i);
+  });
+  const nameById = new Map(players.map((p) => [p.id, p.name]));
+  const out: string[] = [];
+  for (const r of rules) {
+    const a = teamOf.get(r.a);
+    const b = teamOf.get(r.b);
+    if (a === undefined || b === undefined) continue;
+    const names = `${nameById.get(r.a)} e ${nameById.get(r.b)}`;
+    if (r.type === "apart" && a === b) out.push(`Não foi possível separar ${names}.`);
+    if (r.type === "together" && a !== b) out.push(`${names} deveriam ficar juntos.`);
+  }
+  return out;
 }
 
 /** Integrante de um time já sorteado (jogador real ou coringa). */
@@ -167,4 +231,64 @@ export function jokerTargetSize(
 /** Converte "jogadores por time" em quantidade de times. */
 export function teamCountFromSize(presentCount: number, perTeam: number): number {
   return Math.max(1, Math.ceil(presentCount / Math.max(1, perTeam)));
+}
+
+/** Posição de um integrante dentro dos times. */
+export interface MemberRef {
+  team: number;
+  index: number;
+}
+
+/**
+ * Move o integrante `from` para o time `toTeam`. Se `swapWith` for dado, troca de lugar com
+ * aquele integrante (os dois times mantêm o tamanho). Não altera o original.
+ */
+export function moveMember(
+  teams: readonly TeamMember[][],
+  from: MemberRef,
+  toTeam: number,
+  swapWith?: MemberRef,
+): TeamMember[][] {
+  const out = teams.map((t) => [...t]);
+  const member = out[from.team]?.[from.index];
+  if (!member || !out[toTeam]) return out;
+  if (swapWith) {
+    const other = out[swapWith.team]?.[swapWith.index];
+    if (!other) return out;
+    out[from.team][from.index] = other;
+    out[swapWith.team][swapWith.index] = member;
+    return out;
+  }
+  if (from.team === toTeam) return out;
+  out[from.team].splice(from.index, 1);
+  out[toTeam].push(member);
+  return out;
+}
+
+/** Avisos sobre convidados separados do anfitrião e iniciantes juntos, para times já montados. */
+export function checkTeams(
+  teams: readonly TeamMember[][],
+  players: readonly Player[],
+  rules: readonly PairRule[] = [],
+): string[] {
+  const warnings: string[] = [];
+  const teamOf = new Map<string, number>();
+  teams.forEach((t, i) => {
+    for (const m of t) teamOf.set(m.id, i);
+  });
+  const nameById = new Map(players.map((p) => [p.id, p.name]));
+  for (const p of players) {
+    if (!p.invitedBy) continue;
+    const a = teamOf.get(p.id);
+    const b = teamOf.get(p.invitedBy);
+    if (a !== undefined && b !== undefined && a !== b) {
+      warnings.push(`${p.name} está em outro time que ${nameById.get(p.invitedBy)} (anfitrião).`);
+    }
+  }
+  teams.forEach((t, i) => {
+    const n = t.filter((m) => m.isBeginner && !m.joker).length;
+    if (n > 1) warnings.push(`Time ${i + 1} tem ${n} iniciantes.`);
+  });
+  warnings.push(...ruleWarnings(teams, players, rules));
+  return warnings;
 }

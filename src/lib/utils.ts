@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Player, TeamMember } from "./drawTeams";
 import type { Match } from "./schedule";
+import { type TeamMeta, teamName } from "./teams";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
@@ -72,12 +73,14 @@ export interface SavedDraw {
   warnings: string[];
   /** jogos e resultados do sorteio atual (todos contra todos) */
   matches?: Match[];
+  /** nome e cor de cada time (opcional; padrão "Time N") */
+  meta?: TeamMeta[];
 }
 
 export function formatForWhatsApp(draw: SavedDraw): string {
   const lines = ["🏐 *Times da pelada*", ""];
   draw.teams.forEach((team, i) => {
-    lines.push(`*Time ${i + 1}* (${team.length})`);
+    lines.push(`*${teamName(draw.meta, i)}* (${team.length})`);
     for (const p of team)
       lines.push(`• ${p.joker ? "🃏 " : ""}${p.name}${p.isBeginner ? " 🔰" : ""}`);
     lines.push("");
