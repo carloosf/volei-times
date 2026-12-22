@@ -1,4 +1,10 @@
 import { type Match, cyclesGenerated, liveMatch, roundRobin } from "../lib/schedule";
+import {
+  addPoint as addPointTo,
+  finishMatch,
+  swapSides as swapSidesIn,
+  toggleWinner,
+} from "../lib/scoring";
 import { teamInfo } from "../lib/teams";
 import type { SavedDraw } from "../lib/utils";
 import { LiveScore } from "./LiveScore";
@@ -13,6 +19,8 @@ export interface LiveState {
   setTarget: (v: number) => void;
   activeId: string | null;
   setActiveId: (id: string | null) => void;
+  /** avisa cada ponto lançado pelos botões (alimenta o "desfazer" do teclado) */
+  onPoint?: (matchId: string, side: "A" | "B", delta: number) => void;
 }
 
 interface Props {
@@ -41,22 +49,20 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
     setDraw({ ...draw, matches: matches.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
 
   const pick = (m: Match, team: number) =>
-    update(m.id, { winner: m.winner === team ? null : team });
+    setDraw({ ...draw, matches: toggleWinner(matches, m.id, team) });
 
   const addPoint = (m: Match, side: "A" | "B", d: number) => {
-    const key = side === "A" ? "scoreA" : "scoreB";
-    update(m.id, { [key]: Math.max(0, (m[key] ?? 0) + d) });
+    setDraw({ ...draw, matches: addPointTo(matches, m.id, side, d) });
+    live.onPoint?.(m.id, side, d);
   };
 
   // inverte os lados do jogo (o time da esquerda passa para a direita), levando os pontos junto
-  const swapSides = (m: Match) =>
-    update(m.id, { a: m.b, b: m.a, scoreA: m.scoreB, scoreB: m.scoreA });
+  const swapSides = (m: Match) => setDraw({ ...draw, matches: swapSidesIn(matches, m.id) });
 
   const finish = (m: Match) => {
-    const a = m.scoreA ?? 0;
-    const b = m.scoreB ?? 0;
-    if (a === b) return;
-    update(m.id, { scoreA: a, scoreB: b, winner: a > b ? m.a : m.b });
+    const next = finishMatch(matches, m.id);
+    if (!next) return;
+    setDraw({ ...draw, matches: next });
     setActiveId(null);
   };
 
