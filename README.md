@@ -48,6 +48,27 @@ cada aparelho e cada navegador têm a sua própria lista e o seu próprio histó
 e tela sempre ligada não funcionam, e "Compartilhar" cai em copiar o texto quando o navegador não
 oferece o menu de compartilhar.
 
+### Layout de computador (a partir de 1280 px)
+
+No computador o site não é o app esticado: o layout muda para o jeito de usar com mouse e teclado
+(celular e telas menores continuam iguais).
+
+- **Mesa de jogo (aba Times):** configuração e sorteio à esquerda, os times no centro e, à direita,
+  ranking e jogos com o jogo em andamento fixo no topo. Arraste um jogador para outro time para
+  movê-lo, ou solte sobre outro jogador para trocar.
+- **Placar em tela cheia (TV):** botão "Tela cheia" ou tecla `F`. Clique soma ponto, clique
+  direito tira; `Esc` sai.
+- **Atalhos do placar** (modo placar ligado): `←` e `→` somam ponto para cada lado (`Shift` tira),
+  `Z` desfaz, `Espaço` finaliza o jogo, `I` inverte os lados, `?` mostra a lista.
+- **Jogadores em tabela:** presença, nome (edita na linha), iniciante, convidado de e regras num
+  lugar só; busca sem acento (`/`) e ordenação por nome ou presença.
+- **Histórico:** lista de peladas ao lado do detalhe; estatísticas em tabela ordenável.
+- **Menu lateral:** mostra a situação da sincronização e abre o convite do grupo (código e QR).
+
+A lógica do placar (`src/lib/scoring.ts`), dos atalhos (`src/lib/shortcuts.ts`) e da busca de
+jogadores (`src/lib/playerView.ts`) é pura e tem testes; o detector de tela larga é `useWide()`
+em `src/lib/useMedia.ts`.
+
 **Ativar o Pages (uma vez só):** no GitHub, abra **Settings > Pages** do repositório e, em
 **Build and deployment > Source**, escolha **GitHub Actions**.
 

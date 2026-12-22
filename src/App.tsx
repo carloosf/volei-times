@@ -7,6 +7,7 @@ import type { LiveState } from "./components/MatchesPanel";
 import { PlayersTab } from "./components/PlayersTab";
 import { Scoreboard } from "./components/Scoreboard";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
+import { SidebarFooter } from "./components/SidebarFooter";
 import { TeamsTab, type TeamsView } from "./components/TeamsTab";
 import { useFeedback } from "./components/feedback";
 import { Icons } from "./components/ui";
@@ -272,6 +273,7 @@ export default function App() {
             {t.label}
           </button>
         ))}
+        <SidebarFooter onGroup={() => setGroupOpen(true)} onShortcuts={() => setHelpOpen(true)} />
       </nav>
 
       {boardMatch && (
