@@ -100,9 +100,16 @@ export default function App() {
         </button>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-4 pb-6 pt-2">
+      <main className="flex-1 overflow-y-auto px-4 pb-6">
         {tab === "players" ? (
-          <PlayersTab players={players} setPlayers={setPlayers} rules={rules} setRules={setRules} />
+          <div className="pt-2">
+            <PlayersTab
+              players={players}
+              setPlayers={setPlayers}
+              rules={rules}
+              setRules={setRules}
+            />
+          </div>
         ) : tab === "teams" ? (
           <TeamsTab
             live={live}
@@ -117,7 +124,9 @@ export default function App() {
             onFinish={finishPelada}
           />
         ) : (
-          <HistoryTab history={history} setHistory={setHistory} />
+          <div className="pt-2">
+            <HistoryTab history={history} setHistory={setHistory} />
+          </div>
         )}
       </main>
 

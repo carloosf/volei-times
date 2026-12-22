@@ -25,7 +25,7 @@ const TARGETS = [10, 12, 15];
 
 export function MatchesPanel({ draw, setDraw, live }: Props) {
   const { scoreMode, setScoreMode, target, setTarget, activeId, setActiveId } = live;
-  const { toast } = useFeedback();
+  const { toast, confirm } = useFeedback();
 
   const n = draw.teams.length;
   const matches = draw.matches ?? [];
@@ -59,7 +59,14 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
   const addCycle = () =>
     setDraw({ ...draw, matches: [...matches, ...roundRobin(n, cyclesGenerated(n, matches))] });
 
-  const resetResults = () => {
+  const resetResults = async () => {
+    const ok = await confirm({
+      title: "Zerar resultados?",
+      message: "Todos os vencedores e placares dos jogos serão apagados.",
+      confirmLabel: "Zerar",
+      danger: true,
+    });
+    if (!ok) return;
     const snapshot = draw;
     setDraw({
       ...draw,

@@ -183,15 +183,17 @@ export function TeamsTab({
   return (
     <div className="space-y-4">
       {draw && (
-        <Segmented
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "draw", label: "Sorteio" },
-            { value: "games", label: "Jogos" },
-            { value: "ranking", label: "Ranking" },
-          ]}
-        />
+        <div className="sticky top-0 z-10 -mx-4 bg-app px-4 pb-2 pt-2">
+          <Segmented
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "draw", label: "Sorteio" },
+              { value: "games", label: "Jogos" },
+              { value: "ranking", label: "Ranking" },
+            ]}
+          />
+        </div>
       )}
       {draw && view === "games" ? (
         <MatchesPanel draw={draw} setDraw={setDraw} live={live} />
