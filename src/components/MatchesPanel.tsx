@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { setKeepAwake } from "../lib/device";
 import { type Match, cyclesGenerated, roundRobin, standings } from "../lib/schedule";
+import { teamInfo } from "../lib/teams";
 import { type SavedDraw, useStored } from "../lib/utils";
 import { LiveScore } from "./LiveScore";
 import { RankingTable } from "./RankingTable";
 import { useFeedback } from "./feedback";
-import { SectionTitle, SwitchRow } from "./ui";
+import { SectionTitle, SwitchRow, TeamDot } from "./ui";
 
 interface Props {
   draw: SavedDraw;
@@ -82,6 +83,7 @@ export function MatchesPanel({ draw, setDraw }: Props) {
         <LiveScore
           key={m.id}
           match={m}
+          meta={draw.meta}
           target={target}
           onScore={(side, d) => addPoint(m, side, d)}
           onFinish={() => finish(m)}
@@ -115,10 +117,13 @@ export function MatchesPanel({ draw, setDraw }: Props) {
                     : "bg-btn text-main"
               } ${idx === 1 ? "order-3" : "order-1"}`}
             >
-              {m.winner === t && "🏆 "}Time {t + 1}
-              {hasScore && (
-                <span className="ml-1 tabular-nums">· {idx === 0 ? m.scoreA : m.scoreB}</span>
-              )}
+              <span className="flex items-center justify-center gap-1.5">
+                {m.winner === t ? "🏆" : <TeamDot color={teamInfo(draw.meta, t).color} />}
+                <span className="truncate">{teamInfo(draw.meta, t).name}</span>
+                {hasScore && (
+                  <span className="tabular-nums">· {idx === 0 ? m.scoreA : m.scoreB}</span>
+                )}
+              </span>
             </button>
           ))}
           <span className="order-2 text-sm text-muted">x</span>
@@ -143,7 +148,7 @@ export function MatchesPanel({ draw, setDraw }: Props) {
       <section>
         <SectionTitle>Ranking</SectionTitle>
         <div className="rounded-2xl bg-panel p-3">
-          <RankingTable rank={rank} />
+          <RankingTable rank={rank} meta={draw.meta} />
         </div>
       </section>
 

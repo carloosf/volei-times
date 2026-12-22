@@ -1,5 +1,6 @@
 import type { TeamMember } from "./drawTeams";
 import { type Match, type Standing, standings } from "./schedule";
+import { type TeamMeta, teamName } from "./teams";
 
 export const HISTORY_LIMIT = 50;
 
@@ -10,6 +11,8 @@ export interface HistoryEntry {
   teams: TeamMember[][];
   matches: Match[];
   ranking: Standing[];
+  /** nome e cor dos times (ausente em peladas antigas) */
+  meta?: TeamMeta[];
 }
 
 export function makeEntry(
@@ -17,6 +20,7 @@ export function makeEntry(
   teams: TeamMember[][],
   matches: Match[],
   now: Date = new Date(),
+  meta?: TeamMeta[],
 ): HistoryEntry {
   return {
     id,
@@ -24,6 +28,7 @@ export function makeEntry(
     teams,
     matches,
     ranking: standings(teams.length, matches),
+    ...(meta?.length ? { meta } : {}),
   };
 }
 
@@ -50,13 +55,13 @@ export function formatHistorySummary(entry: HistoryEntry): string {
       const diff = r.pf - r.pa;
       const saldo = r.pf + r.pa > 0 ? ` (saldo ${diff > 0 ? "+" : ""}${diff})` : "";
       lines.push(
-        `${MEDALS[i] ?? `${i + 1}º`} Time ${r.team + 1} — ${r.wins}V ${r.losses}D${saldo}`,
+        `${MEDALS[i] ?? `${i + 1}º`} ${teamName(entry.meta, r.team)} — ${r.wins}V ${r.losses}D${saldo}`,
       );
     });
     lines.push("");
   }
   entry.teams.forEach((team, i) => {
-    lines.push(`*Time ${i + 1}* (${team.length})`);
+    lines.push(`*${teamName(entry.meta, i)}* (${team.length})`);
     for (const p of team)
       lines.push(`• ${p.joker ? "🃏 " : ""}${p.name}${p.isBeginner ? " 🔰" : ""}`);
     lines.push("");

@@ -9,10 +9,11 @@ import {
   toMember,
 } from "../lib/drawTeams";
 import { hasResults, roundRobin } from "../lib/schedule";
+import { MAX_TEAM_NAME, TEAM_COLORS, carryMeta, setTeamMeta, teamInfo } from "../lib/teams";
 import { type SavedDraw, copyText, formatForWhatsApp, useStored } from "../lib/utils";
 import { MatchesPanel } from "./MatchesPanel";
 import { useFeedback } from "./feedback";
-import { SectionTitle, Segmented, SwitchRow } from "./ui";
+import { Icons, SectionTitle, Segmented, SwitchRow, TeamDot } from "./ui";
 
 interface Props {
   players: Player[];
@@ -24,22 +25,13 @@ interface Props {
   onFinish: (draw: SavedDraw) => void;
 }
 
-// bolinhas de identificação dos times (cores de sistema do iOS)
-const COLORS = [
-  "bg-[#007aff]",
-  "bg-[#34c759]",
-  "bg-[#ff9500]",
-  "bg-[#ff3b30]",
-  "bg-[#af52de]",
-  "bg-[#5ac8fa]",
-];
-
 const bigBtn =
   "h-14 w-full rounded-2xl bg-accent text-lg font-semibold text-white disabled:opacity-40";
 
 export function TeamsTab({ players, config, setConfig, draw, setDraw, onFinish }: Props) {
   const { confirm } = useFeedback();
   const [copied, setCopied] = useState(false);
+  const [editingTeam, setEditingTeam] = useState<number | null>(null);
   const [jokers, setJokers] = useStored<boolean>("vt.jokers", () => true);
   const present = players.filter((p) => p.present);
   const teamCount =
@@ -63,7 +55,13 @@ export function TeamsTab({ players, config, setConfig, draw, setDraw, onFinish }
     const res = drawTeams(players, teamCount);
     let teams = res.teams.map((t) => t.map(toMember));
     if (jokers) teams = fillWithJokers(teams, jokerTargetSize(config.mode, config.value, teams));
-    setDraw({ matches: roundRobin(teams.length, 0), warnings: res.warnings, teams });
+    setDraw({
+      matches: roundRobin(teams.length, 0),
+      warnings: res.warnings,
+      teams,
+      meta: carryMeta(draw?.meta, teams.length),
+    });
+    setEditingTeam(null);
     setCopied(false);
   };
 
@@ -164,11 +162,66 @@ export function TeamsTab({ players, config, setConfig, draw, setDraw, onFinish }
                   key={i}
                   className="overflow-hidden rounded-2xl bg-item"
                 >
-                  <h3 className="flex items-center gap-2 px-3 pb-1 pt-3 font-bold">
-                    <span className={`h-3 w-3 rounded-full ${COLORS[i % COLORS.length]}`} />
-                    Time {i + 1}
-                    <span className="ml-auto font-normal text-muted">{team.length}</span>
-                  </h3>
+                  <div className="flex items-center gap-2 px-3 pb-1 pt-3">
+                    <TeamDot color={teamInfo(draw.meta, i).color} size={14} />
+                    <h3 className="min-w-0 flex-1 truncate font-bold">
+                      {teamInfo(draw.meta, i).name}
+                    </h3>
+                    <span className="text-muted">{team.length}</span>
+                    <button
+                      type="button"
+                      aria-label={`Personalizar ${teamInfo(draw.meta, i).name}`}
+                      onClick={() => setEditingTeam(editingTeam === i ? null : i)}
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-accent"
+                    >
+                      {Icons.edit}
+                    </button>
+                  </div>
+                  {editingTeam === i && (
+                    <div className="mx-3 mb-2 space-y-2 rounded-xl bg-field p-2.5">
+                      <input
+                        // biome-ignore lint/a11y/noAutofocus: abre ao tocar em editar
+                        autoFocus
+                        aria-label="Nome do time"
+                        maxLength={MAX_TEAM_NAME}
+                        placeholder={`Time ${i + 1}`}
+                        defaultValue={draw.meta?.[i]?.name ?? ""}
+                        onChange={(e) =>
+                          setDraw({
+                            ...draw,
+                            meta: setTeamMeta(draw.meta, i, { name: e.target.value }),
+                          })
+                        }
+                        className="h-11 w-full rounded-lg bg-item px-3 text-base text-main placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent/60"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        {TEAM_COLORS.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            aria-label={`Cor ${c}`}
+                            aria-pressed={teamInfo(draw.meta, i).color === c}
+                            onClick={() =>
+                              setDraw({ ...draw, meta: setTeamMeta(draw.meta, i, { color: c }) })
+                            }
+                            className={`h-9 w-9 rounded-full ${
+                              teamInfo(draw.meta, i).color === c
+                                ? "ring-2 ring-main ring-offset-2 ring-offset-field"
+                                : ""
+                            }`}
+                            style={{ backgroundColor: c }}
+                          />
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingTeam(null)}
+                        className="h-10 w-full rounded-lg bg-accent text-sm font-semibold text-white"
+                      >
+                        Pronto
+                      </button>
+                    </div>
+                  )}
                   <ul className="divide-y divide-line">
                     {team.map((p) => (
                       <li

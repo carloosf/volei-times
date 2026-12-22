@@ -39,7 +39,9 @@ export default function App() {
   const presentCount = players.filter((p) => p.present).length;
 
   const finishPelada = (d: SavedDraw) => {
-    setHistory((prev) => addEntry(prev, makeEntry(uid(), d.teams, d.matches ?? [])));
+    setHistory((prev) =>
+      addEntry(prev, makeEntry(uid(), d.teams, d.matches ?? [], new Date(), d.meta)),
+    );
     setDraw(null);
     setTab("history");
   };

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { type HistoryEntry, formatDateTime, formatHistorySummary } from "../lib/history";
+import { teamInfo } from "../lib/teams";
 import { copyText } from "../lib/utils";
 import { RankingTable } from "./RankingTable";
 import { useFeedback } from "./feedback";
+import { TeamDot } from "./ui";
 
 interface Props {
   history: HistoryEntry[];
@@ -53,7 +55,7 @@ export function HistoryTab({ history, setHistory }: Props) {
                 <div className="font-semibold">{formatDateTime(e.savedAt)}</div>
                 <div className="text-sm text-muted">
                   {e.teams.length} times · {played} jogo{played === 1 ? "" : "s"}
-                  {top && top.played > 0 && ` · 🥇 Time ${top.team + 1}`}
+                  {top && top.played > 0 && ` · 🥇 ${teamInfo(e.meta, top.team).name}`}
                 </div>
               </div>
               <span className="text-xl">{open ? "▲" : "▼"}</span>
@@ -64,7 +66,7 @@ export function HistoryTab({ history, setHistory }: Props) {
                 {played > 0 && (
                   <section className="rounded-xl bg-field p-2">
                     <h3 className="mb-1 font-bold">🏆 Ranking final</h3>
-                    <RankingTable rank={e.ranking} />
+                    <RankingTable rank={e.ranking} meta={e.meta} />
                   </section>
                 )}
                 <div className="grid gap-2">
@@ -74,8 +76,10 @@ export function HistoryTab({ history, setHistory }: Props) {
                       key={i}
                       className="rounded-xl bg-field p-2"
                     >
-                      <h3 className="font-bold">
-                        Time {i + 1} <span className="font-normal text-muted">({team.length})</span>
+                      <h3 className="flex items-center gap-1.5 font-bold">
+                        <TeamDot color={teamInfo(e.meta, i).color} />
+                        {teamInfo(e.meta, i).name}{" "}
+                        <span className="font-normal text-muted">({team.length})</span>
                       </h3>
                       <ul className="text-sm">
                         {team.map((p) => (

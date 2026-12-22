@@ -55,3 +55,23 @@ describe("formatHistorySummary", () => {
     expect(txt).not.toContain("Ranking");
   });
 });
+
+describe("nomes de time", () => {
+  it("usa o nome personalizado no resumo e guarda no histórico", () => {
+    const ms = roundRobin(2);
+    ms[0].winner = ms[0].a;
+    const meta = [{ name: "Azuis" }, { name: "Verdes" }];
+    const e = makeEntry("x", teams, ms, new Date(2026, 11, 21, 20, 5), meta);
+    expect(e.meta).toEqual(meta);
+    const txt = formatHistorySummary(e);
+    expect(txt).toContain("Azuis");
+    expect(txt).toContain("*Verdes* (2)");
+    expect(txt).not.toContain("Time 1");
+  });
+
+  it("sem personalização mantém Time N e não grava meta", () => {
+    const e = makeEntry("x", teams, [], new Date());
+    expect(e.meta).toBeUndefined();
+    expect(formatHistorySummary(e)).toContain("*Time 1* (1)");
+  });
+});

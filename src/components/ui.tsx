@@ -59,6 +59,17 @@ export function Segmented<T extends string | number>({
   );
 }
 
+/** Bolinha com a cor do time. */
+export function TeamDot({ color, size = 12 }: { color: string; size?: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block shrink-0 rounded-full align-middle"
+      style={{ backgroundColor: color, width: size, height: size }}
+    />
+  );
+}
+
 /** Título de seção em caixa-alta, como nas listas do iOS. */
 export function SectionTitle({ children }: { children: ReactNode }) {
   return (
