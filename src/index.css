@@ -62,3 +62,29 @@ button {
 button:active:not(:disabled) {
   opacity: 0.7;
 }
+
+/* Computador: foco visível pelo teclado e hover (no celular nada disso aparece) */
+:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+  .dark button:hover:not(:disabled) {
+    filter: brightness(1.2);
+  }
+  .row-hover:hover {
+    background-color: rgb(var(--accent) / 0.07);
+  }
+  kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+}

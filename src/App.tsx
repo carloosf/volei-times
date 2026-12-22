@@ -1,18 +1,33 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { CloudBadge } from "./components/CloudBadge";
 import { GroupSheet } from "./components/GroupSheet";
 import { HistoryTab } from "./components/HistoryTab";
 import { LiveBar } from "./components/LiveBar";
 import type { LiveState } from "./components/MatchesPanel";
 import { PlayersTab } from "./components/PlayersTab";
+import { Scoreboard } from "./components/Scoreboard";
+import { ShortcutsHelp } from "./components/ShortcutsHelp";
+import { SidebarFooter } from "./components/SidebarFooter";
 import { TeamsTab, type TeamsView } from "./components/TeamsTab";
+import { useFeedback } from "./components/feedback";
 import { Icons } from "./components/ui";
 import { setKeepAwake } from "./lib/device";
 import { addEntry, makeEntry } from "./lib/history";
-import { liveMatch } from "./lib/schedule";
+import { type Match, liveMatch } from "./lib/schedule";
+import { type Side, addPoint, finishMatch, swapSides } from "./lib/scoring";
+import {
+  type PointLogEntry,
+  isActivatable,
+  isTypingTarget,
+  logPoint,
+  popUndo,
+  scoreAction,
+} from "./lib/shortcuts";
 import { K, useSynced } from "./lib/sync";
 import { getCloudState } from "./lib/sync/cloudClient";
 import { parseJoinInput } from "./lib/sync/group";
+import { teamInfo } from "./lib/teams";
+import { useWide } from "./lib/useMedia";
 import { type SavedDraw, uid } from "./lib/utils";
 
 type Tab = "players" | "teams" | "history";
@@ -49,7 +64,24 @@ export default function App() {
   const [scoreMode, setScoreMode] = useSynced(K.scoreMode);
   const [target, setTarget] = useSynced(K.target);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const live: LiveState = { scoreMode, setScoreMode, target, setTarget, activeId, setActiveId };
+  const wide = useWide();
+  const { toast } = useFeedback();
+  const [boardOpen, setBoardOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const pointLog = useRef<PointLogEntry[]>([]);
+  const onPoint = useCallback((matchId: string, side: Side, delta: number) => {
+    pointLog.current = logPoint(pointLog.current, matchId, side, delta);
+  }, []);
+  const live: LiveState = {
+    scoreMode,
+    setScoreMode,
+    target,
+    setTarget,
+    activeId,
+    setActiveId,
+    onPoint,
+    openBoard: wide ? () => setBoardOpen(true) : undefined,
+  };
 
   const liveM =
     draw && draw.teams.length >= 2 ? liveMatch(draw.matches ?? [], activeId) : undefined;
@@ -74,6 +106,80 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
+
+  // placar em tela cheia só faz sentido com um jogo em andamento
+  const boardMatch = boardOpen && scoreMode ? liveM : undefined;
+  useEffect(() => {
+    if (boardOpen && !boardMatch) setBoardOpen(false);
+  }, [boardOpen, boardMatch]);
+
+  // atalhos de teclado (computador): placar na aba Times ou na tela cheia
+  const shortcutsActive = wide && (tab === "teams" || boardOpen || helpOpen);
+  const keysRef = useRef({ draw, liveM, scoreMode, boardOpen, helpOpen });
+  keysRef.current = { draw, liveM, scoreMode, boardOpen, helpOpen };
+  useEffect(() => {
+    if (!shortcutsActive) return;
+    const handler = (e: KeyboardEvent) => {
+      const action = scoreAction(e);
+      if (!action) return;
+      const t = e.target as HTMLElement | null;
+      if (isTypingTarget(t)) return;
+      const { draw: d, liveM: m, scoreMode: sm, boardOpen: bo, helpOpen: ho } = keysRef.current;
+      // com uma janela de confirmação aberta, o teclado é dela
+      if (document.querySelector("dialog[open]") && !bo && !ho) return;
+      if (action.type === "help") {
+        e.preventDefault();
+        setHelpOpen((v) => !v);
+        return;
+      }
+      if (action.type === "close") {
+        if (ho) setHelpOpen(false);
+        else if (bo) setBoardOpen(false);
+        return;
+      }
+      if (ho) return;
+      if (action.type === "fullscreen") {
+        if (!sm || !m) return;
+        e.preventDefault();
+        setBoardOpen((v) => !v);
+        return;
+      }
+      if (!sm || !m || !d) return;
+      // espaço em botão/link já aciona o próprio botão
+      if (action.type === "finish" && isActivatable(t)) return;
+      e.preventDefault();
+      const setMatches = (fn: (ms: Match[]) => Match[]) =>
+        setDraw((cur) => (cur ? { ...cur, matches: fn(cur.matches ?? []) } : cur));
+      if (action.type === "point") {
+        setMatches((ms) => addPoint(ms, m.id, action.side, action.delta));
+        onPoint(m.id, action.side, action.delta);
+        setActiveId(m.id);
+      } else if (action.type === "undo") {
+        const open = (id: string) =>
+          (d.matches ?? []).some((x) => x.id === id && x.winner === null);
+        const { entry, log } = popUndo(pointLog.current, open);
+        pointLog.current = log;
+        if (entry) setMatches((ms) => addPoint(ms, entry.matchId, entry.side, -1));
+        else toast("Nada para desfazer");
+      } else if (action.type === "swap") {
+        setMatches((ms) => swapSides(ms, m.id));
+      } else if (action.type === "finish") {
+        const done = finishMatch(d.matches ?? [], m.id);
+        if (!done) {
+          toast("Empate: marque um ponto de diferença para finalizar");
+          return;
+        }
+        const w = done.find((x) => x.id === m.id)?.winner;
+        setDraw((cur) =>
+          cur ? { ...cur, matches: finishMatch(cur.matches ?? [], m.id) ?? cur.matches } : cur,
+        );
+        setActiveId(null);
+        if (w !== null && w !== undefined) toast(`${teamInfo(d.meta, w).name} venceu`);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [shortcutsActive, setDraw, onPoint, toast]);
 
   const presentCount = players.filter((p) => p.present).length;
 
@@ -167,7 +273,40 @@ export default function App() {
             {t.label}
           </button>
         ))}
+        <SidebarFooter onGroup={() => setGroupOpen(true)} onShortcuts={() => setHelpOpen(true)} />
       </nav>
+
+      {boardMatch && (
+        <Scoreboard
+          match={boardMatch}
+          meta={draw?.meta}
+          target={target}
+          onPoint={(side, delta) => {
+            setDraw((cur) =>
+              cur
+                ? { ...cur, matches: addPoint(cur.matches ?? [], boardMatch.id, side, delta) }
+                : cur,
+            );
+            onPoint(boardMatch.id, side, delta);
+            setActiveId(boardMatch.id);
+          }}
+          onFinish={() => {
+            setDraw((cur) =>
+              cur
+                ? { ...cur, matches: finishMatch(cur.matches ?? [], boardMatch.id) ?? cur.matches }
+                : cur,
+            );
+            setActiveId(null);
+          }}
+          onSwap={() =>
+            setDraw((cur) =>
+              cur ? { ...cur, matches: swapSides(cur.matches ?? [], boardMatch.id) } : cur,
+            )
+          }
+          onClose={() => setBoardOpen(false)}
+        />
+      )}
+      {helpOpen && <ShortcutsHelp onClose={() => setHelpOpen(false)} />}
 
       {groupOpen && (
         <GroupSheet

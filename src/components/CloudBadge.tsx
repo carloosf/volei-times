@@ -2,7 +2,7 @@ import { useSyncStatus } from "../lib/sync";
 import type { SyncStatus } from "../lib/sync";
 import { cloudAvailable } from "../lib/sync/firebase";
 
-const LOOK: Record<SyncStatus, { dot: string; label: string }> = {
+export const LOOK: Record<SyncStatus, { dot: string; label: string }> = {
   local: { dot: "bg-faint", label: "Só neste aparelho" },
   syncing: { dot: "bg-warn", label: "Sincronizando…" },
   online: { dot: "bg-ok", label: "Online" },

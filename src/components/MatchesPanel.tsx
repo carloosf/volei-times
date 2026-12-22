@@ -1,4 +1,10 @@
 import { type Match, cyclesGenerated, liveMatch, roundRobin } from "../lib/schedule";
+import {
+  addPoint as addPointTo,
+  finishMatch,
+  swapSides as swapSidesIn,
+  toggleWinner,
+} from "../lib/scoring";
 import { teamInfo } from "../lib/teams";
 import type { SavedDraw } from "../lib/utils";
 import { LiveScore } from "./LiveScore";
@@ -13,17 +19,23 @@ export interface LiveState {
   setTarget: (v: number) => void;
   activeId: string | null;
   setActiveId: (id: string | null) => void;
+  /** avisa cada ponto lançado pelos botões (alimenta o "desfazer" do teclado) */
+  onPoint?: (matchId: string, side: "A" | "B", delta: number) => void;
+  /** abre o placar em tela cheia (só no computador) */
+  openBoard?: () => void;
 }
 
 interface Props {
   draw: SavedDraw;
   setDraw: (d: SavedDraw) => void;
   live: LiveState;
+  /** dentro da mesa de jogo (tela larga): sem largura máxima e com o jogo ao vivo fixo no topo */
+  embedded?: boolean;
 }
 
 const TARGETS = [10, 12, 15];
 
-export function MatchesPanel({ draw, setDraw, live }: Props) {
+export function MatchesPanel({ draw, setDraw, live, embedded = false }: Props) {
   const { scoreMode, setScoreMode, target, setTarget, activeId, setActiveId } = live;
   const { toast, confirm } = useFeedback();
 
@@ -41,22 +53,20 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
     setDraw({ ...draw, matches: matches.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
 
   const pick = (m: Match, team: number) =>
-    update(m.id, { winner: m.winner === team ? null : team });
+    setDraw({ ...draw, matches: toggleWinner(matches, m.id, team) });
 
   const addPoint = (m: Match, side: "A" | "B", d: number) => {
-    const key = side === "A" ? "scoreA" : "scoreB";
-    update(m.id, { [key]: Math.max(0, (m[key] ?? 0) + d) });
+    setDraw({ ...draw, matches: addPointTo(matches, m.id, side, d) });
+    live.onPoint?.(m.id, side, d);
   };
 
   // inverte os lados do jogo (o time da esquerda passa para a direita), levando os pontos junto
-  const swapSides = (m: Match) =>
-    update(m.id, { a: m.b, b: m.a, scoreA: m.scoreB, scoreB: m.scoreA });
+  const swapSides = (m: Match) => setDraw({ ...draw, matches: swapSidesIn(matches, m.id) });
 
   const finish = (m: Match) => {
-    const a = m.scoreA ?? 0;
-    const b = m.scoreB ?? 0;
-    if (a === b) return;
-    update(m.id, { scoreA: a, scoreB: b, winner: a > b ? m.a : m.b });
+    const next = finishMatch(matches, m.id);
+    if (!next) return;
+    setDraw({ ...draw, matches: next });
     setActiveId(null);
   };
 
@@ -80,6 +90,9 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
   };
 
   const rounds = [...new Set(matches.map((m) => m.round))];
+  // na mesa de jogo, o jogo em andamento fica fixo no topo da coluna
+  const pinned =
+    embedded && scoreMode ? matches.find((m) => m.winner === null && m.id === liveId) : undefined;
   const customTarget = TARGETS.includes(target) ? "" : String(target);
 
   const renderMatch = (m: Match) => {
@@ -93,6 +106,7 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
           onScore={(side, d) => addPoint(m, side, d)}
           onFinish={() => finish(m)}
           onSwap={() => swapSides(m)}
+          onFullscreen={live.openBoard}
         />
       );
     }
@@ -157,7 +171,7 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
   };
 
   return (
-    <div className="space-y-4 md:mx-auto md:max-w-2xl">
+    <div className={embedded ? "space-y-4" : "space-y-4 md:mx-auto md:max-w-2xl"}>
       <section className="space-y-3">
         <SectionTitle>Jogos</SectionTitle>
         <div className="rounded-2xl bg-panel p-1.5">
@@ -198,14 +212,20 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
           </div>
         )}
 
-        {rounds.map((round) => (
-          <div key={round} className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
-              Rodada {round}
-            </h3>
-            {matches.filter((m) => m.round === round).map(renderMatch)}
-          </div>
-        ))}
+        {pinned && renderMatch(pinned)}
+
+        {rounds.map((round) => {
+          const list = matches.filter((m) => m.round === round && m.id !== pinned?.id);
+          if (list.length === 0) return null;
+          return (
+            <div key={round} className="space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                Rodada {round}
+              </h3>
+              {list.map(renderMatch)}
+            </div>
+          );
+        })}
 
         {!scoreMode && (
           <p className="text-center text-xs text-faint">
