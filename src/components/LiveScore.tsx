@@ -60,19 +60,29 @@ interface Props {
   target: number;
   onScore: (side: "A" | "B", delta: number) => void;
   onFinish: () => void;
+  onSwap: () => void;
 }
 
 /** Placar ao vivo do jogo em andamento. A meta só destaca o botão: nunca bloqueia. */
-export function LiveScore({ match: m, meta, target, onScore, onFinish }: Props) {
+export function LiveScore({ match: m, meta, target, onScore, onFinish, onSwap }: Props) {
   const a = m.scoreA ?? 0;
   const b = m.scoreB ?? 0;
   const reached = isSetWon(a, b, target);
 
   return (
     <div className="space-y-3 rounded-2xl bg-accent/10 p-3 ring-1 ring-accent">
-      <p className="text-xs font-semibold text-accent">
-        ▶ Em jogo · meta de {target} pts (segure o +1 para desfazer)
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-accent">
+          ▶ Em jogo · meta de {target} pts (segure o +1 para desfazer)
+        </p>
+        <button
+          type="button"
+          onClick={onSwap}
+          className="h-9 shrink-0 rounded-full bg-btn px-3 text-sm font-medium text-accent"
+        >
+          ⇄ Inverter
+        </button>
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <Side team={m.a} meta={meta} score={a} onPoint={(d) => onScore("A", d)} />
         <Side team={m.b} meta={meta} score={b} onPoint={(d) => onScore("B", d)} />

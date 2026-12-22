@@ -48,6 +48,10 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
     update(m.id, { [key]: Math.max(0, (m[key] ?? 0) + d) });
   };
 
+  // inverte os lados do jogo (o time da esquerda passa para a direita), levando os pontos junto
+  const swapSides = (m: Match) =>
+    update(m.id, { a: m.b, b: m.a, scoreA: m.scoreB, scoreB: m.scoreA });
+
   const finish = (m: Match) => {
     const a = m.scoreA ?? 0;
     const b = m.scoreB ?? 0;
@@ -88,6 +92,7 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
           target={target}
           onScore={(side, d) => addPoint(m, side, d)}
           onFinish={() => finish(m)}
+          onSwap={() => swapSides(m)}
         />
       );
     }
@@ -127,7 +132,14 @@ export function MatchesPanel({ draw, setDraw, live }: Props) {
               </span>
             </button>
           ))}
-          <span className="order-2 text-sm text-muted">x</span>
+          <button
+            type="button"
+            aria-label="Inverter lados do jogo"
+            onClick={() => swapSides(m)}
+            className="order-2 flex h-10 w-10 items-center justify-center rounded-full bg-btn text-lg text-accent"
+          >
+            ⇄
+          </button>
         </div>
         {scoreMode && (
           <button
